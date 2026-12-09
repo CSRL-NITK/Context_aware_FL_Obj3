@@ -1,0 +1,25 @@
+# Large raw datasets & PCAPs (exceed GitHub 100MB limit)
+*.zip
+*.pcap
+*.pcapng
+datasets/
+test_dataset.csv
+training_dataset_1.csv
+training_dataset_2.csv
+
+# Runtime / large generated logs & raw captures
+data/raw/
+data/audit/
+data/metadata/
+data/fl_partitions/
+data/processed/unified_events_*.jsonl
+*.db
+*.log
+
+# Python caches & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/

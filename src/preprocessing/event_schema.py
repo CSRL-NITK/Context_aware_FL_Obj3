@@ -1,0 +1,37 @@
+"""
+Objective 3: Unified Event Schema
+Directly implements Section 6.3 of the implementation specification.
+Provides a canonical representation for multi-modal IoT/IIoT evidence:
+Network packets, application telemetry, and system logs.
+"""
+
+from dataclasses import dataclass, asdict
+from typing import Optional, Any, Dict
+import json
+
+@dataclass
+class UnifiedEvent:
+    event_id: str                      # Unique event identifier (e.g., EVT_COL001_00001)
+    run_id: str                        # Experiment collection session ID
+    timestamp_utc: float               # Normalized epoch timestamp (seconds)
+    device_id: str                     # Stable device ID from registry (e.g. ph_sensor_01)
+    protocol: str                      # Protocol name (MQTT, CoAP, HTTP, TCP, etc.)
+    source_endpoint: str               # IP:Port source
+    dest_endpoint: str                 # IP:Port destination
+    event_type: str                    # 'telemetry', 'network_packet', 'broker_log'
+    resource_id: str                   # Canonical metric (e.g. HydrogenIonConcentration)
+    payload_or_value: Any              # Numeric sensor reading or packet summary
+    unit: str                          # Unit of measurement (pH, C, NTU, mg/L, bytes)
+    process_state: str                 # Physical process stage (neutralization, filtration, etc.)
+    quality_flag: str = "VALID"        # VALID, DELAYED, DUPLICATE, MISSING
+    raw_reference: Optional[str] = None # Reference to original PCAP frame # or log line
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
+    def to_json(self) -> str:
+        return json.dumps(self.to_dict())
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> 'UnifiedEvent':
+        return cls(**data)

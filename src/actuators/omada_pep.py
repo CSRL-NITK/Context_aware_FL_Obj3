@@ -1,0 +1,59 @@
+"""
+Layer 5: Omada Hardware PEP Adapter (Safe Dry-Run by Default).
+Builds Omada Controller v2 enforcement payloads for Switch 192.168.0.11 / Gateway 192.168.0.10
+via 192.168.0.25:8043. Strictly defaults to dry_run=True so live CSRL lab devices are never blocked.
+"""
+
+import json
+import ssl
+import urllib.request
+from typing import Dict, Any
+
+OMADA_BASE = "https://192.168.0.25:8043"
+OMADAC_ID = "654876d2eb11979614e2ae2da932fe9a"
+SITE_ID = "67c151a5d32fde07bb253505"
+
+
+class OmadaPEPAdapter:
+    def __init__(self, base_url: str = OMADA_BASE, omadac_id: str = OMADAC_ID, site_id: str = SITE_ID, dry_run: bool = True):
+        self.base_url = base_url
+        self.omadac_id = omadac_id
+        self.site_id = site_id
+        self.dry_run = dry_run
+
+    def check_controller_reachable(self) -> Dict[str, Any]:
+        ctx = ssl._create_unverified_context()
+        try:
+            with urllib.request.urlopen(f"{self.base_url}/api/info", context=ctx, timeout=4) as resp:
+                data = json.loads(resp.read().decode())
+                res = data.get("result", {})
+                return {
+                    "reachable": True,
+                    "controllerVer": res.get("controllerVer"),
+                    "omadacId": res.get("omadacId"),
+                }
+        except Exception as e:
+            return {"reachable": False, "error": str(e)}
+
+    def enforce(self, action: str, target_ip: str, target_mac: str = "00-00-00-00-00-00", reason: str = "") -> Dict[str, Any]:
+        if action in ("BLOCK", "ISOLATE"):
+            endpoint = f"/{self.omadac_id}/api/v2/sites/{self.site_id}/cmd/clients/block"
+            payload = {"mac": target_mac, "block": True}
+        elif action == "THROTTLE":
+            endpoint = f"/{self.omadac_id}/api/v2/sites/{self.site_id}/setting/clients/{target_mac}/ratelimit"
+            payload = {"mac": target_mac, "upLimit": 128, "downLimit": 128, "enable": True}
+        else:
+            return {"action": action, "status": "NO_OP", "executed": False}
+
+        # Always dry-run unless explicitly unlocked for an isolated test VLAN
+        return {
+            "backend": "omada_api_v2",
+            "target_ip": target_ip,
+            "target_mac": target_mac,
+            "action": action,
+            "reason": reason,
+            "endpoint": f"{self.base_url}{endpoint}",
+            "payload": payload,
+            "executed": False,
+            "status": "DRY_RUN_SAFE" if self.dry_run else "GUARDED_DRY_RUN",
+        }

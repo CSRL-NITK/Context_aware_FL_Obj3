@@ -1,0 +1,62 @@
+[
+  {
+    "round": 1,
+    "avg_client_loss": 0.6069,
+    "global_acc": 0.863,
+    "global_f1": 0.8546
+  },
+  {
+    "round": 2,
+    "avg_client_loss": 0.6597,
+    "global_acc": 0.8731,
+    "global_f1": 0.8648
+  },
+  {
+    "round": 3,
+    "avg_client_loss": 0.4684,
+    "global_acc": 0.8787,
+    "global_f1": 0.8712
+  },
+  {
+    "round": 4,
+    "avg_client_loss": 0.4081,
+    "global_acc": 0.8976,
+    "global_f1": 0.8947
+  },
+  {
+    "round": 5,
+    "avg_client_loss": 0.1713,
+    "global_acc": 0.9237,
+    "global_f1": 0.9226
+  },
+  {
+    "round": 6,
+    "avg_client_loss": 0.1442,
+    "global_acc": 0.9238,
+    "global_f1": 0.9228
+  },
+  {
+    "round": 7,
+    "avg_client_loss": 0.4274,
+    "global_acc": 0.924,
+    "global_f1": 0.923
+  },
+  {
+    "round": 8,
+    "avg_client_loss": 0.1621,
+    "global_acc": 0.9241,
+    "global_f1": 0.9232
+  },
+  {
+    "round": 9,
+    "avg_client_loss": 0.3584,
+    "global_acc": 0.9249,
+    "global_f1": 0.924
+  },
+  {
+    "round": 10,
+    "avg_client_loss": 0.2318,
+    "global_acc": 0.9267,
+    "global_f1": 0.9259
+  }
+]

@@ -1,0 +1,130 @@
+"""
+Multi-Protocol Testbed Publisher.
+Emits telemetry concurrently over MQTT (1883), CoAP/UDP (5683), and HTTP/REST (8000).
+Includes a lightweight embedded HTTP receiver to guarantee bidirectional TCP exchanges.
+"""
+
+import socket
+import threading
+import time
+import json
+import yaml
+import os
+import requests
+import paho.mqtt.client as mqtt
+from http.server import HTTPServer, BaseHTTPRequestHandler
+from .water_sensor_nodes import load_sensor_fleet, WaterSensorNode
+
+CONFIG_PATH = os.path.join(os.path.dirname(__file__), "..", "..", "configs", "testbed_config.yaml")
+
+# --- Lightweight HTTP Mock Server for Port 8000 ---
+class TelemetryHTTPHandler(BaseHTTPRequestHandler):
+    def do_POST(self):
+        content_len = int(self.headers.get("Content-Length", 0))
+        post_body = self.rfile.read(content_len)
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(b'{"status": "ACK", "received": true}')
+
+    def log_message(self, format, *args):
+        # Silent HTTP server logging to avoid terminal clutter
+        pass
+
+def run_http_server(host: str, port: int, stop_event: threading.Event):
+    server = HTTPServer((host, port), TelemetryHTTPHandler)
+    server.timeout = 0.5
+    while not stop_event.is_set():
+        server.handle_request()
+    server.server_close()
+
+# --- Multi-Protocol Traffic Generator ---
+class MultiProtocolPublisher:
+    def __init__(self, config_file: str = CONFIG_PATH):
+        with open(config_file, "r") as f:
+            self.cfg = yaml.safe_load(f)
+
+        self.sensors = load_sensor_fleet(config_file)
+        self.stop_event = threading.Event()
+        self.udp_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        
+        # MQTT Client setup
+        self.mqtt_client = mqtt.Client(client_id="water_testbed_emitter", callback_api_version=mqtt.CallbackAPIVersion.VERSION2)
+        mqtt_cfg = self.cfg["protocols"]["mqtt"]
+        try:
+            self.mqtt_client.connect(mqtt_cfg["host"], mqtt_cfg["port"], keepalive=60)
+            self.mqtt_client.loop_start()
+            self.mqtt_connected = True
+        except Exception as e:
+            print(f"[EMITTER WARNING] MQTT connection failed: {e}")
+            self.mqtt_connected = False
+
+    def emit_coap_packet(self, payload: dict):
+        """Constructs and sends a synthetic CoAP Confirmable POST header over UDP."""
+        coap_cfg = self.cfg["protocols"]["coap"]
+        # Basic CoAP header: Version 1, Type CON (0), Token length 0, Code POST (0.02 = 0x02), Message ID
+        msg_id = random_id = int(time.time() * 1000) % 65535
+        coap_header = bytes([0x40, 0x02, (msg_id >> 8) & 0xFF, msg_id & 0xFF])
+        # Option: Uri-Path "telemetry" (Option Delta 11, length 9: 0xb9, then b'telemetry')
+        opt_uri = bytes([0xB9]) + b"telemetry"
+        payload_marker = bytes([0xFF])
+        raw_payload = json.dumps(payload).encode("utf-8")
+        packet = coap_header + opt_uri + payload_marker + raw_payload
+
+        self.udp_sock.sendto(packet, (coap_cfg["host"], coap_cfg["port"]))
+
+    def emit_mqtt_packet(self, payload: dict):
+        if not self.mqtt_connected:
+            return
+        topic = f"{self.cfg['protocols']['mqtt']['base_topic']}/{payload['stage']}/{payload['device_id']}"
+        self.mqtt_client.publish(topic, json.dumps(payload), qos=1)
+
+    def emit_http_packet(self, payload: dict):
+        http_cfg = self.cfg["protocols"]["http"]
+        url = f"http://{http_cfg['host']}:{http_cfg['port']}{http_cfg['endpoint']}"
+        try:
+            requests.post(url, json=payload, timeout=0.5)
+        except Exception:
+            pass
+
+    def run_loop(self, interval_sec: float = 1.0):
+        print(f"[EMITTER] Starting multi-protocol emission across {len(self.sensors)} sensors...")
+        
+        # Start embedded HTTP receiver
+        http_cfg = self.cfg["protocols"]["http"]
+        http_thread = threading.Thread(
+            target=run_http_server,
+            args=(http_cfg["host"], http_cfg["port"], self.stop_event),
+            daemon=True
+        )
+        http_thread.start()
+
+        try:
+            while not self.stop_event.is_set():
+                for sensor in self.sensors:
+                    reading = sensor.sample_reading()
+                    proto = reading["protocol"]
+                    if proto == "MQTT":
+                        self.emit_mqtt_packet(reading)
+                    elif proto == "CoAP":
+                        self.emit_coap_packet(reading)
+                    elif proto == "HTTP":
+                        self.emit_http_packet(reading)
+                time.sleep(interval_sec)
+        finally:
+            self.stop()
+
+    def stop(self):
+        self.stop_event.set()
+        if self.mqtt_connected:
+            self.mqtt_client.loop_stop()
+            self.mqtt_client.disconnect()
+        self.udp_sock.close()
+        print("[EMITTER] Stopped.")
+
+if __name__ == "__main__":
+    pub = MultiProtocolPublisher()
+    try:
+        pub.run_loop(1.0)
+    except KeyboardInterrupt:
+        pub.stop()

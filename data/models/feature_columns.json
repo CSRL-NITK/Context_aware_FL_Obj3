@@ -1,0 +1,18 @@
+[
+  "pkt_rate",
+  "byte_rate",
+  "avg_pkt_size",
+  "iat_mean_ms",
+  "iat_std_ms",
+  "pct_mqtt",
+  "pct_http",
+  "pct_coap",
+  "val_ph",
+  "val_tds",
+  "ph_delta",
+  "tds_delta",
+  "is_out_of_bounds",
+  "process_deviation_score",
+  "cross_delay_ms",
+  "missing_sensor_flag"
+]

@@ -1,0 +1,131 @@
+"""
+Layer 6 / Right Column: Networked FL Client supporting FedProx (mu) + Top-k Sparsification.
+Runs on Physical Edge Pi (192.168.0.30) as vGW-1 and Virtual Gateways (192.168.0.21) as vGW-2/vGW-3.
+"""
+
+import json
+import time
+import socket
+import argparse
+import urllib.request
+import numpy as np
+import torch
+import torch.nn as nn
+from torch.utils.data import TensorDataset, DataLoader
+
+
+class WaterAnomalyMLP(nn.Module):
+    def __init__(self, input_dim: int, num_classes: int = 9):
+        super().__init__()
+        self.net = nn.Sequential(
+            nn.Linear(input_dim, 32),
+            nn.ReLU(),
+            nn.Linear(32, 16),
+            nn.ReLU(),
+            nn.Linear(16, num_classes),
+        )
+
+    def forward(self, x):
+        return self.net(x)
+
+
+def http_get(url: str):
+    with urllib.request.urlopen(url, timeout=15) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+def http_post(url: str, obj: dict):
+    data = json.dumps(obj).encode("utf-8")
+    req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"}, method="POST")
+    with urllib.request.urlopen(req, timeout=15) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--server", default="http://192.168.0.21:8765")
+    parser.add_argument("--client-id", required=True)
+    parser.add_argument("--data-npz", required=True)
+    parser.add_argument("--epochs", type=int, default=4)
+    parser.add_argument("--rounds", type=int, default=3)
+    args = parser.parse_args()
+
+    arr = np.load(args.data_npz)
+    X_local = arr["X"].astype(np.float32)
+    y_local = arr["y"].astype(np.int64)
+    host = socket.gethostname()
+
+    for target_round in range(1, args.rounds + 1):
+        while True:
+            g = http_get(f"{args.server}/global_model")
+            if g["round"] >= target_round:
+                break
+            time.sleep(0.3)
+
+        mu = float(g.get("mu", 0.05))
+        topk = float(g.get("topk", 0.25))
+        mean = np.array(g["scaler_mean"], dtype=np.float32)
+        scale = np.array(g["scaler_scale"], dtype=np.float32)
+        X_scaled = (X_local - mean) / np.where(scale == 0, 1.0, scale)
+
+        model = WaterAnomalyMLP(g["input_dim"], g["num_classes"])
+        global_sd = {k: torch.tensor(v, dtype=torch.float32) for k, v in g["state_dict"].items()}
+        model.load_state_dict(global_sd)
+
+        ds = TensorDataset(torch.tensor(X_scaled), torch.tensor(y_local))
+        dl = DataLoader(ds, batch_size=64, shuffle=True)
+        opt = torch.optim.Adam(model.parameters(), lr=0.005)
+        loss_fn = nn.CrossEntropyLoss()
+
+        model.train()
+        last_loss = 0.0
+        for _ in range(args.epochs):
+            for xb, yb in dl:
+                opt.zero_grad()
+                out = model(xb)
+                loss = loss_fn(out, yb)
+                # FedProx proximal regularization against frozen global weights
+                if mu > 0.0:
+                    prox = 0.0
+                    for name, param in model.named_parameters():
+                        prox = prox + torch.sum((param - global_sd[name]) ** 2)
+                    loss = loss + 0.5 * mu * prox
+                loss.backward()
+                opt.step()
+                last_loss = float(loss.item())
+
+        model.eval()
+        with torch.no_grad():
+            preds = torch.argmax(model(torch.tensor(X_scaled)), dim=1).numpy()
+            local_acc = float(np.mean(preds == y_local))
+
+        # Top-k sparsification on weight deltas (w_local - w_global)
+        sparse_deltas = {}
+        bytes_dense = 0
+        bytes_sparse = 0
+        for k, v in model.state_dict().items():
+            delta = (v.detach().cpu() - global_sd[k]).numpy().ravel()
+            n_total = delta.size
+            k_keep = max(1, int(np.ceil(n_total * topk)))
+            top_idx = np.argpartition(np.abs(delta), -k_keep)[-k_keep:]
+            top_val = delta[top_idx]
+            sparse_deltas[k] = {"idx": top_idx.tolist(), "val": np.round(top_val, 6).tolist()}
+            bytes_dense += n_total * 4
+            bytes_sparse += k_keep * 8  # int32 index + float32 value
+
+        resp = http_post(f"{args.server}/submit_update", {
+            "client_id": args.client_id,
+            "host": host,
+            "round": target_round,
+            "num_samples": int(len(X_local)),
+            "local_loss": round(last_loss, 4),
+            "local_acc": round(local_acc, 4),
+            "bytes_dense": int(bytes_dense),
+            "bytes_sparse": int(bytes_sparse),
+            "sparse_deltas": sparse_deltas,
+        })
+        print(f"[{args.client_id}@{host}] Round {target_round} (FedProx mu={mu}, TopK={topk}): local_acc={local_acc:.4f}, bytes={bytes_sparse}/{bytes_dense}, resp={resp['status']}", flush=True)
+
+
+if __name__ == "__main__":
+    main()

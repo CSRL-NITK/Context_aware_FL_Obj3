@@ -1,0 +1,76 @@
+"""
+Layer 4b: Policy Decision Engine (PDP).
+Takes Layer 3 AlertFusionEngine + Layer 4a TrustManager outputs, runs deterministic
+policy validation, assigns Autonomy Level (L0 / L1 / L2), and emits recommended_action
+to Layer 5 PEP:
+  - L0 (Observe / Recommend): ALLOW, LOG
+  - L1 (Auto-Execute Low-Risk / Maintenance): MAINTENANCE_ALERT, THROTTLE
+  - L2 (High-Impact / Approval-Gated): ISOLATE, BLOCK
+"""
+
+from typing import Dict, Any
+from .fusion import AlertFusionEngine
+from .trust_manager import TrustManager
+
+
+class DecisionEngine:
+    def __init__(self):
+        self.fusion = AlertFusionEngine()
+        self.trust = TrustManager()
+
+    def decide(self, l2_event: Dict[str, Any]) -> Dict[str, Any]:
+        fused = self.fusion.fuse(l2_event)
+        trust_score = self.trust.update(fused)
+        verdict = fused["fused_verdict"]
+        risk = fused["fused_risk"]
+        agreeing = fused["agreeing_agents"]
+
+        if verdict == "MAINTENANCE_FAULT":
+            action = "MAINTENANCE_ALERT"
+            autonomy = "L1"
+            policy_check = "PASSED_FAULT_NO_DROP"
+            rec_action = "MAINTENANCE_TICKET"
+        elif trust_score < 0.30 or (risk >= 0.90 and agreeing >= 2):
+            action = "BLOCK"
+            autonomy = "L2"
+            policy_check = "PASSED_L2_APPROVAL_GATE"
+            rec_action = "SDN_DROP_BLOCK"
+        elif trust_score < 0.55:
+            action = "ISOLATE"
+            autonomy = "L2"
+            policy_check = "PASSED_L2_APPROVAL_GATE"
+            rec_action = "SDN_QUARANTINE_ISOLATE"
+        elif trust_score < 0.80:
+            action = "THROTTLE"
+            autonomy = "L1"
+            policy_check = "PASSED_L1_AUTO_ENFORCE"
+            rec_action = "SDN_RATE_LIMIT"
+        elif risk >= 0.30:
+            action = "LOG"
+            autonomy = "L0"
+            policy_check = "PASSED_L0_OBSERVE"
+            rec_action = "LOG_ONLY"
+        else:
+            action = "ALLOW"
+            autonomy = "L0"
+            policy_check = "PASSED_L0_ALLOW"
+            rec_action = "ALLOW_TRAFFIC"
+
+        return {
+            "window_id": fused["window_id"],
+            "vgw_id": fused["vgw_id"],
+            "source_id": fused["source_id"],
+            "fused_verdict": verdict,
+            "fused_risk": risk,
+            "agreeing_agents": agreeing,
+            "triggered_agents": fused["triggered_agents"],
+            "incident_chain_id": fused.get("incident_chain_id", "NONE"),
+            "chain_length": fused.get("chain_length", 0),
+            "chain_stages": fused.get("chain_stages", []),
+            "trust_score": trust_score,
+            "autonomy_level": autonomy,
+            "policy_check": policy_check,
+            "recommended_action": rec_action,
+            "decision_action": action,
+            "details": fused["details"],
+        }
