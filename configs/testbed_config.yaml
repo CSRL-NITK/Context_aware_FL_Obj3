@@ -1,0 +1,54 @@
+testbed:
+  name: "Smart Water Heterogeneous Testbed"
+  interface: "any"
+  id: "SMART_WATER_WSL2"
+
+protocols:
+  mqtt:
+    host: "127.0.0.1"
+    port: 1883
+    base_topic: "testbed/water"
+  coap:
+    host: "127.0.0.1"
+    port: 5683
+  http:
+    host: "127.0.0.1"
+    port: 8000
+    endpoint: "/api/telemetry"
+
+devices:
+  - id: "ph_sensor_01"
+    metric: "HydrogenIonConcentration"
+    unit: "pH"
+    protocol: "MQTT"
+    nominal_mean: 7.35
+    nominal_std: 0.15
+    stage: "neutralization"
+    role: "sensor"
+
+  - id: "temp_sensor_01"
+    metric: "WaterTemperature"
+    unit: "C"
+    protocol: "CoAP"
+    nominal_mean: 23.5
+    nominal_std: 0.8
+    stage: "intake_storage"
+    role: "sensor"
+
+  - id: "turbidity_sensor_01"
+    metric: "Turbidity"
+    unit: "NTU"
+    protocol: "HTTP"
+    nominal_mean: 1.85
+    nominal_std: 0.25
+    stage: "filtration"
+    role: "sensor"
+
+  - id: "tds_sensor_01"
+    metric: "TotalDissolvedSolids"
+    unit: "mg/L"
+    protocol: "MQTT"
+    nominal_mean: 420.0
+    nominal_std: 15.0
+    stage: "mineralization"
+    role: "sensor"
