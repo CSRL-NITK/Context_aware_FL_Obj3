@@ -166,7 +166,7 @@ class Obj2QoSReader:
             "pct_coap": round(proto_counts["COAP"] / tot_p, 4),
             "mean_latency_ms": round(float(np.mean(latencies)), 3) if latencies else 0.0,
             "std_latency_ms": round(float(np.std(latencies)), 3) if len(latencies) > 1 else 0.0,
-            "avg_payload_bytes": round(float(np.mean(payload_sizes)), 1) if payload_sizes else 220.0,
+            "avg_payload_bytes": round(float(np.mean(payload_sizes)), 1) if payload_sizes else 120.0,
             "failure_count": failures,
             "attempt_count": attempts,
             "eno1_pkt_rate": round(pkt_rate, 2),

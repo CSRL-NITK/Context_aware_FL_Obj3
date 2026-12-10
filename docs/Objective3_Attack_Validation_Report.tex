@@ -1,0 +1,390 @@
+\documentclass[10pt,onecolumn]{IEEEtran}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{amsmath}
+\usepackage{float}
+\usepackage{listings}
+\usepackage{url}
+
+\lstset{basicstyle=\ttfamily\footnotesize,breaklines=true,frame=single}
+
+\begin{document}
+
+\title{Live Cross-Protocol IoT/IIoT Security Architecture: Six-Scenario Attack Validation and Enforcement Evidence}
+\author{\IEEEauthorblockN{Cyber Security Research Lab (CSRL)}\\ \IEEEauthorblockA{NITK Surathkal\\Live Server: 192.168.0.21 | Isolated PEP Bridge: \texttt{br-obj3-test}}}
+\maketitle
+
+\begin{abstract}
+This report documents the live end-to-end validation of the Objective 3 six-layer cross-protocol security architecture across six representative cyber-physical scenarios: False Data Injection (\texttt{CRITICAL\_FDI}), Hardware Sensor Fault disambiguation (\texttt{MAINTENANCE\_FAULT}), volumetric DoS flooding (\texttt{DOS\_FLOOD}), malformed MQTT payload injection with Confidence-Aware Multi-Hash (\texttt{MALFORMED\_INJECTION\_MQTT}), Layer-2 ARP spoofing and DNS MITM (\texttt{L2\_DNS\_MITM}), and a multi-stage reconnaissance-to-backdoor incident chain (\texttt{RECON\_SCAN} $\rightarrow$ \texttt{MALWARE\_BACKDOOR\_SHELL}). All evaluations were executed against the live Objective 1 (Apache Kafka \texttt{city.telemetry.semantic}) and Objective 2 QoS pipeline on 192.168.0.21 with Open vSwitch enforcement on the isolated \texttt{br-obj3-test} bridge.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Cross-protocol intrusion detection, cyber-physical fault disambiguation, Confidence-Aware Multi-Hash, OpenFlow PEP, trust-based autonomy, incident chain correlation.
+\end{IEEEkeywords}
+
+\section{Testbed Configuration and Validation Overview}
+Each validation scenario exercises Layers 1 through 6 of the deployed Objective 3 pipeline: Layer 1 extracts the 19-feature vector (16 flow/chemistry features plus 3 L2 ARP/DNS integrity features); Layer 2 executes Engine A (cyber-physical rules and fault disambiguation), Engine B (protocol/L2/DNS rules and 3-way fuzzy Multi-Hash), and Engine C (Hybrid Isolation Forest + Histogram Gradient Boosting); Layer 3 fuses verdicts and correlates multi-stage chains; Layer 4 updates source trust and enforces L0/L1/L2 autonomy gates; Layer 5 dispatches OpenFlow rules to \texttt{br-obj3-test} and Omada API v2 actions; and Layer 6 persists full JSON provenance in \texttt{objective3\_audit.db} for Grafana visualization.
+
+\section{Consolidated Validation Summary}
+\begin{table}[H]
+\centering
+\caption{Summary of Live Six-Scenario Attack and Fault Disambiguation Results}
+\begin{tabular}{@{}clp{2.4cm}p{3.2cm}p{4.3cm}c@{}}
+\toprule
+\textbf{\#} & \textbf{Scenario} & \textbf{Target} & \textbf{Observed Verdict} & \textbf{Autonomy \& PEP Action} & \textbf{Status} \\
+\midrule
+1 & False Data Injection (FDI) & hydroponics (vGW-2) & CRITICAL\_FDI (risk=1.0) & L1 THROTTLE $\rightarrow$ L2 ISOLATE $\rightarrow$ L2 BLOCK (AWAITING\_L2\_APPROVAL) & PASS \\
+2 & Hardware Sensor Fault & hydroponics (vGW-2) & MAINTENANCE\_FAULT (risk=0.10) & L1 MAINTENANCE\_TICKET\_ONLY / NO\_OP (Zero SDN Drop) & PASS \\
+3 & DoS / Telemetry Flood & 10.99.0.22 / hydroponics & DOS\_FLOOD (risk=1.0) & L2 BLOCK (AWAITING\_L2\_APPROVAL / OVS CLI 4.3-4.8 ms) & PASS \\
+4 & Malformed Payload + Multi-Hash & 10.99.0.23 (vGW-3) & MALFORMED\_INJECTION\_MQTT (risk=0.9585) & L2 BLOCK $\rightarrow$ OVS APPLIED (4.734 ms) upon L2 Approval & PASS \\
+5 & L2 ARP Spoofing \& DNS MITM & 10.99.0.24 (vGW-3) & L2\_DNS\_MITM (risk=0.95) & L1 THROTTLE (APPLIED) $\rightarrow$ L2 ISOLATE $\rightarrow$ L2 BLOCK (4.915 ms) & PASS \\
+6 & Recon $\rightarrow$ Malware Backdoor Chain & 10.99.0.25 (vGW-3) & RECON\_SCAN $\rightarrow$ MALWARE\_BACKDOOR\_SHELL (1.0) & Chain=2 | L1 THROTTLE $\rightarrow$ L2 ISOLATE $\rightarrow$ L2 BLOCK (5.421 ms) & PASS \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\clearpage
+\section{Attack 1: False Data Injection (CRITICAL\_FDI)}
+\noindent\textbf{Execution Context:} Date: 2026-12-10 10:45 IST (05:15-05:17 UTC) | Session ID: obj1\_obj2\_live | Target: hydroponics (vGW-2).
+
+\subsection{Proof of Execution (Input Evidence)}
+Three consecutive out-of-bounds pH values (11.8, 11.5, 12.1) were injected at 12-second intervals into Objective 1's Apache Kafka topic city.telemetry.semantic (127.0.0.1:9092). Varying values ensure rolling\_std >= 1e-4 so Engine A distinguishes active chemical spoofing from a stuck hardware sensor fault.
+
+\begin{lstlisting}[language=Python]
+for ph in [11.8, 11.5, 12.1]:
+    p.send("city.telemetry.semantic", {"station_id": "hydroponics", "domain": "hydroponics", "protocol": "MQTT", "field_name": "ph", "value": ph})
+\end{lstlisting}
+\subsection{Layer-by-Layer Detection and Enforcement}
+\begin{table}[H]
+\centering
+\caption{Layer-by-Layer Evidence for Attack 1: False Data Injection (CRITICAL\_FDI)}
+\begin{tabular}{@{}p{3.3cm}p{12.2cm}@{}}
+\toprule
+\textbf{Architecture Layer} & \textbf{Observed Output \& Evidence (\texttt{objective3\_audit.db})} \\
+\midrule
+Layer 1 (Features) & Windows OBJ12\_hydroponics\_00048 - 00050 (id=10689, 10691, 10693); val\_ph = 11.8 $\rightarrow$ 11.5 $\rightarrow$ 12.1, val\_tds = 237.8, is\_out\_of\_bounds = 1, pkt\_rate = 10.0, avg\_pkt\_size = 120.0, zero NaNs. \\
+Layer 2 - Engine A & state = CRITICAL\_FDI, is\_anomaly = true, is\_fault = false, triggered\_rules = ["CRITICAL\_FDI"], recommended\_action = SDN\_DROP. \\
+Layer 2 - Engine B & state = NORMAL, is\_anomaly = false, severity = 0.0, multihash = NONE\_ABSTAIN\_SHORT\_PAYLOAD. \\
+Layer 2 - Engine C & label = NORMAL, confidence = 0.3706, iso\_outlier = false, model = hist\_gradient\_boosting.joblib. \\
+Layer 3 (Fusion) & fused\_verdict = CRITICAL\_FDI, fused\_risk = 1.0, agreeing\_agents = 1 (["EngineA"]), incident\_chain\_id = CHAIN-vGW-2-0001. \\
+Layer 4 (Trust \& PDP) & Trust decayed 1.0 $\rightarrow$ 0.65 (L1/THROTTLE) $\rightarrow$ 0.30 (L2/ISOLATE) $\rightarrow$ 0.0 (L2/BLOCK); policy\_check = PASSED\_L2\_APPROVAL\_GATE. \\
+Layer 5 (PEP) & ovs-ofctl add-flow br-obj3-test priority=200,dl\_type=0x0800,nw\_proto=6,tp\_dst=1883,nw\_src=hydroponics,actions=drop \& Omada API v2 BLOCK held at AWAITING\_L2\_APPROVAL (0.015 - 0.024 ms). \\
+Layer 6 (Audit/Grafana) & Verified rows id = 10689, 10691, and 10693-10711 in objective3\_audit.db and live Grafana Layer 4/5 panel. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Visual Evidence (Terminal, AuditDB, and Grafana)}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{evidence_images/Attack1_Fig1_1_Terminal_Injection.png}
+\caption{Terminal execution of manual FDI injection (ph = 11.8, 11.5, 12.1) into city.telemetry.semantic.}
+\label{fig:atk1}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{evidence_images/Attack1_Fig1_2_AuditDB_Win1_Win2.jpg}
+\caption{AuditDB Layer 1-5 JSON proof for Window 1 (id=10689, L1/THROTTLE, trust=0.65) and Window 2 (id=10691, L2/ISOLATE, trust=0.30).}
+\label{fig:atk2}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{evidence_images/Attack1_Fig1_3_AuditDB_Win3.jpg}
+\caption{AuditDB Layer 1-5 JSON proof for Window 3 (id=10693, trust=0.0, L2/BLOCK, AWAITING\_L2\_APPROVAL).}
+\label{fig:atk3}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{evidence_images/Attack1_Fig1_4_Grafana_Layer4_5.png}
+\caption{Live Grafana Dashboard showing Risk/Trust timeline and Layer 4/5 PEP Actions table for hydroponics (vGW-2).}
+\label{fig:atk4}
+\end{figure}
+
+\clearpage
+\section{Attack 2: Hardware Sensor Fault Disambiguation (MAINTENANCE\_FAULT)}
+\noindent\textbf{Execution Context:} Date: 2026-12-10 10:58-11:00 IST (05:28 UTC) | Session ID: obj1\_obj2\_live | Target: hydroponics (vGW-2).
+
+\subsection{Proof of Execution (Input Evidence)}
+Simulated a hardware rail-voltage fault (val\_ph = 0.0 <= 0.1) in Objective 1's Kafka stream city.telemetry.semantic for hydroponics to verify that Engine A disambiguates physical sensor faults from malicious FDI attacks without triggering false-positive SDN drops.
+
+\subsection{Layer-by-Layer Detection and Enforcement}
+\begin{table}[H]
+\centering
+\caption{Layer-by-Layer Evidence for Attack 2: Hardware Sensor Fault Disambiguation (MAINTENANCE\_FAULT)}
+\begin{tabular}{@{}p{3.3cm}p{12.2cm}@{}}
+\toprule
+\textbf{Architecture Layer} & \textbf{Observed Output \& Evidence (\texttt{objective3\_audit.db})} \\
+\midrule
+Layer 1 (Features) & Windows OBJ12\_hydroponics\_00115 - 00117 (id=10805-10807); val\_ph = 0.0, val\_tds = 240.6, is\_out\_of\_bounds = 1, pkt\_rate = 10.0, avg\_pkt\_size = 120.0. \\
+Layer 2 - Engine A & state = SENSOR\_FAULT\_SUSPECTED, is\_anomaly = true, is\_fault = true, triggered\_rules = ["SENSOR\_RAIL\_FAULT"], recommended\_action = MAINTENANCE\_ALERT. \\
+Layer 2 - Engine B & state = NORMAL, is\_anomaly = false, severity = 0.0, multihash = NONE\_ABSTAIN\_SHORT\_PAYLOAD. \\
+Layer 2 - Engine C & label = NORMAL, confidence = 0.4333, iso\_outlier = false, model = hist\_gradient\_boosting.joblib. \\
+Layer 3 (Fusion) & Safety rule triggered: fused\_verdict = MAINTENANCE\_FAULT, fused\_risk = 0.10, agreeing\_agents = 1 (["EngineA(Fault)"]), incident\_chain\_id = NONE. \\
+Layer 4 (Trust \& PDP) & trust\_score = 1.0 (preserved), autonomy\_level = L1, policy\_check = PASSED\_FAULT\_NO\_DROP, recommended\_action = MAINTENANCE\_TICKET. \\
+Layer 5 (PEP) & ovs\_result = MAINTENANCE\_TICKET\_ONLY (executed=false), omada\_result = NO\_OP (executed=false), pep\_latency\_ms = 0.016 - 0.022 ms. Zero SDN drop applied. \\
+Layer 6 (Audit/Grafana) & 3D Application Health rendered amber FAULT cube for hydroponics; Grafana logged MAINTENANCE\_FAULT across rows 10805-10807. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Visual Evidence (Terminal, AuditDB, and Grafana)}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{evidence_images/Attack2_Fig2_1_Dashboard_Fault_Cube.jpg}
+\caption{Layer 6 Operations Dashboard showing the amber 3D FAULT cube for hydroponics alongside Grafana panels.}
+\label{fig:atk5}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{evidence_images/Attack2_Fig2_2_Grafana_Fault_Table.png}
+\caption{Grafana Layer 4/5 table confirming MAINTENANCE\_FAULT, fused\_risk=0.100, trust\_score=1, and PASSED\_FAULT\_NO\_DROP.}
+\label{fig:atk6}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{evidence_images/Attack2_Fig2_3_AuditDB_Win117.jpg}
+\caption{AuditDB Layer 1-5 JSON proof for OBJ12\_hydroponics\_00117 (id=10807, MAINTENANCE\_TICKET\_ONLY).}
+\label{fig:atk7}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{evidence_images/Attack2_Fig2_4_AuditDB_Win115_116.jpg}
+\caption{AuditDB Layer 1-5 JSON proof for OBJ12\_hydroponics\_00116 (id=10806) and OBJ12\_hydroponics\_00115 (id=10805).}
+\label{fig:atk8}
+\end{figure}
+
+\clearpage
+\section{Attack 3: DoS / Telemetry Flood (DOS\_FLOOD)}
+\noindent\textbf{Execution Context:} Date: 2026-12-10 11:05-11:15 IST (05:34-05:39 UTC) | Session ID: manual\_dos | Targets: 10.99.0.22 (vGW-3) \& hydroponics (vGW-2).
+
+\subsection{Proof of Execution (Input Evidence)}
+Injected high-rate volumetric flood windows (pkt\_rate = 2500-3400 pkt/s, byte\_rate = 320k-440k B/s, iat\_mean\_ms = 0.4 ms) through Objective3Pipeline(use\_hgb=True, bridge='br-obj3-test', ovs\_dry\_run=False, omada\_dry\_run=True).
+
+\subsection{Layer-by-Layer Detection and Enforcement}
+\begin{table}[H]
+\centering
+\caption{Layer-by-Layer Evidence for Attack 3: DoS / Telemetry Flood (DOS\_FLOOD)}
+\begin{tabular}{@{}p{3.3cm}p{12.2cm}@{}}
+\toprule
+\textbf{Architecture Layer} & \textbf{Observed Output \& Evidence (\texttt{objective3\_audit.db})} \\
+\midrule
+Layer 1 (Features) & Windows MANUAL\_DOS\_0001-0004 (10.99.0.22) and MANUAL\_DOS\_HYDRO\_0005 (hydroponics): pkt\_rate = 3200-3400/s, byte\_rate = 410k-440k B/s, iat\_mean\_ms = 0.4 ms. \\
+Layer 2 - Engine A & state = NORMAL, is\_anomaly = false (physical sensor readings remained normal). \\
+Layer 2 - Engine B & state = DOS\_BURST\_DETECTED, is\_anomaly = true, severity = 0.9, triggered\_rules = ["VOLUMETRIC\_DOS\_BURST", "MICROBURST\_LOW\_IAT"]. \\
+Layer 2 - Engine C & label = DOS\_FLOOD, confidence = 1.0, iso\_outlier = true, model = hist\_gradient\_boosting.joblib. \\
+Layer 3 (Fusion) & Multi-agent consensus: agreeing\_agents = 2 (["EngineB", "EngineC"]), fused\_verdict = DOS\_FLOOD, fused\_risk = 1.0. \\
+Layer 4 (Trust \& PDP) & Trust decayed 1.0 $\rightarrow$ 0.65 $\rightarrow$ 0.30 $\rightarrow$ 0.0 (Win 1-3); autonomy\_level = L2, policy\_check = PASSED\_L2\_APPROVAL\_GATE, decision\_action = BLOCK. \\
+Layer 5 (PEP) & AWAITING\_L2\_APPROVAL when human\_approved=False; OVS OpenFlow drop command invoked when human\_approved=True (pep\_latency\_ms = 4.31 - 4.817 ms). \\
+Layer 6 (Audit/Grafana) & Verified rows id = 10869, 10891, and 10911 in objective3\_audit.db and Grafana Layer 4/5 table (session\_id = manual\_dos). \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Visual Evidence (Terminal, AuditDB, and Grafana)}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{evidence_images/Attack3_Fig3_1_Terminal_DoS.png}
+\caption{Terminal execution of MANUAL\_DOS\_HYDRO\_0005 confirming DOS\_FLOOD verdict and PEP latency (4.817 ms).}
+\label{fig:atk9}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{evidence_images/Attack3_Fig3_2_AuditDB_Hydro.jpg}
+\caption{AuditDB Layer 1-5 JSON proof for MANUAL\_DOS\_HYDRO\_0005 (id=10911, EngineB + EngineC consensus at 1.0 confidence).}
+\label{fig:atk10}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{evidence_images/Attack3_Fig3_3_AuditDB_Win3_4.jpg}
+\caption{AuditDB proof for MANUAL\_DOS\_0004 (id=10891) and MANUAL\_DOS\_0003 (id=10869, trust=0.0, AWAITING\_L2\_APPROVAL).}
+\label{fig:atk11}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{evidence_images/Attack3_Fig3_4_Grafana_DoS.png}
+\caption{Live Grafana Layer 4/5 table showing manual\_dos (DOS\_FLOOD, risk=1, trust=0.650, L2, SDN\_DROP\_BLOCK).}
+\label{fig:atk12}
+\end{figure}
+
+\clearpage
+\section{Attack 4: Malformed Payload Injection + Multi-Hash (MALFORMED\_INJECTION\_MQTT)}
+\noindent\textbf{Execution Context:} Date: 2026-12-10 11:17-11:19 IST (05:47 UTC) | Session ID: manual\_malformed | Target: 10.99.0.23 (vGW-3).
+
+\subsection{Proof of Execution (Input Evidence)}
+Injected a 99-byte mutated variant of KNOWN\_ATTACK\_SIGNATURES['MALFORMED\_INJECTION\_MQTT'] with avg\_pkt\_size = 240.0 across 3 windows (MANUAL\_MALFORMED\_0001-0003) to validate Confidence-Aware Multi-Hash + HGB consensus and real OpenFlow drop installation on br-obj3-test.
+
+\subsection{Layer-by-Layer Detection and Enforcement}
+\begin{table}[H]
+\centering
+\caption{Layer-by-Layer Evidence for Attack 4: Malformed Payload Injection + Multi-Hash (MALFORMED\_INJECTION\_MQTT)}
+\begin{tabular}{@{}p{3.3cm}p{12.2cm}@{}}
+\toprule
+\textbf{Architecture Layer} & \textbf{Observed Output \& Evidence (\texttt{objective3\_audit.db})} \\
+\midrule
+Layer 1 (Features) & Windows MANUAL\_MALFORMED\_0001-0003 (id=10964-10966): avg\_pkt\_size = 240.0, pkt\_rate = 25.0, byte\_rate = 6000.0, pct\_mqtt = 1.0. \\
+Layer 2 - Engine A & state = NORMAL, is\_anomaly = false (physical sensor values within normal range). \\
+Layer 2 - Engine B & state = PAYLOAD\_SIGNATURE\_MATCH, valid\_hashes = 3 (ctph=0.6847, nilsimsa=0.8438, tlsh\_q=0.5938), hash\_confidence = 1.0, fused\_similarity = 0.7085. \\
+Layer 2 - Engine C & label = MALFORMED\_INJECTION, confidence = 0.8559, iso\_outlier = false, model = hist\_gradient\_boosting.joblib. \\
+Layer 3 (Fusion) & Multi-agent consensus: agreeing\_agents = 2 (["EngineB", "EngineC"]), fused\_verdict = MALFORMED\_INJECTION\_MQTT, fused\_risk = 0.9585. \\
+Layer 4 (Trust \& PDP) & Trust decayed 1.0 $\rightarrow$ 0.6645 $\rightarrow$ 0.329 $\rightarrow$ 0.0; autonomy\_level = L2, policy\_check = PASSED\_L2\_APPROVAL\_GATE, decision\_action = BLOCK. \\
+Layer 5 (PEP) & Win 1-2 held at AWAITING\_L2\_APPROVAL; Win 3 (human\_approved=True) APPLIED OpenFlow drop: priority=200,tcp,nw\_src=10.99.0.23,tp\_dst=1883 actions=drop (4.734 ms). \\
+Layer 6 (Audit/Grafana) & Verified rows id = 10964-10966 in objective3\_audit.db and Grafana Layer 4/5 table (session\_id = manual\_malformed). \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Visual Evidence (Terminal, AuditDB, and Grafana)}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{evidence_images/Attack4_Fig4_1_Terminal_Malformed.jpg}
+\caption{Terminal execution of MANUAL\_MALFORMED\_0001-0003 showing Multi-Hash similarity (0.7085) and OVS APPLIED.}
+\label{fig:atk13}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{evidence_images/Attack4_Fig4_2_OVS_AuditDB_Win3.jpg}
+\caption{Real OVS OpenFlow actions=drop flow in br-obj3-test and AuditDB proof for Window 3 (id=10966).}
+\label{fig:atk14}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{evidence_images/Attack4_Fig4_3_AuditDB_Win1_2.jpg}
+\caption{AuditDB Layer 1-5 JSON proof for Windows 1 and 2 (id=10964, 10965, AWAITING\_L2\_APPROVAL).}
+\label{fig:atk15}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{evidence_images/Attack4_Fig4_4_Grafana_Malformed.png}
+\caption{Live Grafana Layer 4/5 table showing manual\_malformed trust decay (0.665 $\rightarrow$ 0.329 $\rightarrow$ 0).}
+\label{fig:atk16}
+\end{figure}
+
+\clearpage
+\section{Attack 5: L2 ARP Spoofing \& DNS MITM (L2\_DNS\_MITM)}
+\noindent\textbf{Execution Context:} Date: 2026-12-10 11:24 IST (05:52 UTC) | Session ID: manual\_mitm | Target: 10.99.0.24 (vGW-3).
+
+\subsection{Proof of Execution (Input Evidence)}
+Injected elevated L2 ARP \& DNS integrity anomalies (arp\_pkt\_rate = 29-39/s, mac\_ip\_mismatch\_count = 2, dns\_anomaly\_rate = 4.0) across 3 windows (MANUAL\_MITM\_0001-0003) while keeping normal flow rates and water chemistry to validate the 3 new Layer 1 L2/DNS features.
+
+\subsection{Layer-by-Layer Detection and Enforcement}
+\begin{table}[H]
+\centering
+\caption{Layer-by-Layer Evidence for Attack 5: L2 ARP Spoofing \& DNS MITM (L2\_DNS\_MITM)}
+\begin{tabular}{@{}p{3.3cm}p{12.2cm}@{}}
+\toprule
+\textbf{Architecture Layer} & \textbf{Observed Output \& Evidence (\texttt{objective3\_audit.db})} \\
+\midrule
+Layer 1 (Features) & Windows MANUAL\_MITM\_0001-0003 (id=10968-10970): arp\_pkt\_rate = 29.0 $\rightarrow$ 34.0 $\rightarrow$ 39.0, mac\_ip\_mismatch\_count = 2, dns\_anomaly\_rate = 4.0. \\
+Layer 2 - Engine A & state = NORMAL, is\_anomaly = false (physical sensor readings normal). \\
+Layer 2 - Engine B & state = L2\_DNS\_MITM\_DETECTED, severity = 0.95, triggered\_rules = ["L2\_MAC\_IP\_MISMATCH", "L2\_ARP\_FLOOD", "DNS\_UNSOLICITED\_OR\_CONFLICT"]. \\
+Layer 2 - Engine C & label = NORMAL (0.5913) - confirming that Layer 1 L2/DNS features + Engine B catch MITM when flow/chemistry features look normal. \\
+Layer 3 (Fusion) & fused\_verdict = L2\_DNS\_MITM, fused\_risk = 0.95, agreeing\_agents = 1 (["EngineB"]), incident\_chain\_id = CHAIN-vGW-3-0001. \\
+Layer 4 (Trust \& PDP) & Trust decayed 1.0 $\rightarrow$ 0.6675 (L1/THROTTLE) $\rightarrow$ 0.335 (L2/ISOLATE) $\rightarrow$ 0.0025 (L2/BLOCK). \\
+Layer 5 (PEP) & Win 1 L1 auto-APPLIED (priority=120 actions=NORMAL, 5.074 ms); Win 2 held AWAITING\_L2\_APPROVAL; Win 3 APPLIED actions=drop (4.915 ms). \\
+Layer 6 (Audit/Grafana) & Verified rows id = 10968-10970 in objective3\_audit.db and Grafana Layer 4/5 table alongside hydroponics NORMAL. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Visual Evidence (Terminal, AuditDB, and Grafana)}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{evidence_images/Attack5_Fig5_1_Terminal_OVS_MITM.jpg}
+\caption{Terminal execution of MANUAL\_MITM\_0001-0003 and real OVS dump-flows br-obj3-test output.}
+\label{fig:atk17}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{evidence_images/Attack5_Fig5_2_AuditDB_Win3.jpg}
+\caption{AuditDB Layer 1-5 JSON proof for Window 3 (id=10970, L2\_DNS\_MITM, OVS APPLIED in 4.915 ms).}
+\label{fig:atk18}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{evidence_images/Attack5_Fig5_3_AuditDB_Win1_2.jpg}
+\caption{AuditDB proof for Windows 1 (id=10968, L1/APPLIED) and 2 (id=10969, L2/AWAITING\_L2\_APPROVAL).}
+\label{fig:atk19}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{evidence_images/Attack5_Fig5_4_Grafana_MITM.png}
+\caption{Live Grafana Layer 4/5 table showing manual\_mitm (L1 $\rightarrow$ L2 $\rightarrow$ L2) alongside hydroponics (NORMAL).}
+\label{fig:atk20}
+\end{figure}
+
+\clearpage
+\section{Attack 6: Multi-Stage Recon Scan $\rightarrow$ Malware Backdoor (RECON\_SCAN $\rightarrow$ MALWARE\_BACKDOOR\_SHELL)}
+\noindent\textbf{Execution Context:} Date: 2026-12-10 11:27-11:29 IST (05:57 UTC) | Session ID: manual\_recon\_chain | Target: 10.99.0.25 (vGW-3).
+
+\subsection{Proof of Execution (Input Evidence)}
+Replayed 2 held-out Class 5 (RECON\_SCAN) windows from data/processed/master\_dataset\_v5.csv (MANUAL\_RECON\_0001-0002), followed by Stage 3 (MANUAL\_BACKDOOR\_0003) carrying a 104-byte reverse-shell/dropper payload on the same host (10.99.0.25) to validate Layer 3 Multi-Stage Incident Chain Correlation and real OVS enforcement.
+
+\subsection{Layer-by-Layer Detection and Enforcement}
+\begin{table}[H]
+\centering
+\caption{Layer-by-Layer Evidence for Attack 6: Multi-Stage Recon Scan $\rightarrow$ Malware Backdoor (RECON\_SCAN $\rightarrow$ MALWARE\_BACKDOOR\_SHELL)}
+\begin{tabular}{@{}p{3.3cm}p{12.2cm}@{}}
+\toprule
+\textbf{Architecture Layer} & \textbf{Observed Output \& Evidence (\texttt{objective3\_audit.db})} \\
+\midrule
+Layer 1 (Features) & Stages 1-3 (id=11023-11025): HTTP-heavy scan features (pkt\_rate = 255.0 $\rightarrow$ 59.0, avg\_pkt\_size = 411.06 $\rightarrow$ 381.81, pct\_http = 1.0). \\
+Layer 2 - Engine A & state = NORMAL, is\_anomaly = false across all 3 stages. \\
+Layer 2 - Engine B & Stages 1-2: NORMAL. Stage 3: PAYLOAD\_SIGNATURE\_MATCH (MALWARE\_BACKDOOR\_SHELL), payload\_bytes = 104, valid\_hashes = 3 (ctph=0.6887, nilsimsa=0.9062, tlsh\_q=0.625), fused\_similarity = 0.7425. \\
+Layer 2 - Engine C & Stage 1: RECON\_SCAN (0.9984, iso\_outlier=true). Stages 2-3: RECON\_SCAN (0.9943, hist\_gradient\_boosting.joblib). \\
+Layer 3 (Fusion) & Stage 3 dual-agent consensus (["EngineB", "EngineC"]): fused\_verdict = MALWARE\_BACKDOOR\_SHELL, fused\_risk = 1.0, incident\_chain\_id = CHAIN-vGW-3-0001, chain\_length = 2. \\
+Layer 4 (Trust \& PDP) & Trust decayed 1.0 $\rightarrow$ 0.7205 (L1/THROTTLE) $\rightarrow$ 0.4421 (L2/ISOLATE) $\rightarrow$ 0.0921 (L2/BLOCK). \\
+Layer 5 (PEP) & Stage 1 L1 auto-APPLIED (priority=120 actions=NORMAL); Stage 2 held AWAITING\_L2\_APPROVAL (0.019 ms); Stage 3 APPLIED actions=drop (5.421 ms). \\
+Layer 6 (Audit/Grafana) & Verified rows id = 11023-11025 in objective3\_audit.db and Grafana Layer 4/5 table (manual\_recon\_chain). \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Visual Evidence (Terminal, AuditDB, and Grafana)}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{evidence_images/Attack6_Fig6_1_Terminal_OVS_Chain.jpg}
+\caption{Terminal execution of MANUAL\_RECON\_0001-0002 and MANUAL\_BACKDOOR\_0003 with OVS dump-flows br-obj3-test.}
+\label{fig:atk21}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{evidence_images/Attack6_Fig6_2_AuditDB_Stage3.jpg}
+\caption{AuditDB Layer 1-5 JSON proof for Stage 3 (id=11025, chain\_length=2, MALWARE\_BACKDOOR\_SHELL, APPLIED in 5.421 ms).}
+\label{fig:atk22}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{evidence_images/Attack6_Fig6_3_AuditDB_Stage1_2.jpg}
+\caption{AuditDB proof for Stages 1 (id=11023, L1/APPLIED) and 2 (id=11024, L2/AWAITING\_L2\_APPROVAL).}
+\label{fig:atk23}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\textwidth]{evidence_images/Attack6_Fig6_4_Grafana_Chain.png}
+\caption{Live Grafana Layer 4/5 table showing manual\_recon\_chain progression alongside NORMAL live testbeds.}
+\label{fig:atk24}
+\end{figure}
+
+\section{Conclusion}
+All six validation scenarios passed end-to-end on the live 192.168.0.21 testbed. Engine A cleanly separated active chemical FDI (\texttt{CRITICAL\_FDI}, risk=1.0) from physical rail faults (\texttt{MAINTENANCE\_FAULT}, risk=0.10, zero SDN drop). Engine B and Engine C achieved multi-agent consensus on volumetric DoS, mutated MQTT payloads (CTPH/Nilsimsa/TLSH\_Q), and multi-stage Recon-to-Backdoor chains, while the 3 new Layer 1 L2/DNS features caught ARP/DNS MITM despite normal flow and chemistry values. Layer 5 OpenFlow enforcement installed real drop rules on \texttt{br-obj3-test} in 4.7--5.5 ms upon L2 approval.
+
+\end{document}
