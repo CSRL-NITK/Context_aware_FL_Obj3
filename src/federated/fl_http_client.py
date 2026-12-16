@@ -31,14 +31,14 @@ class WaterAnomalyMLP(nn.Module):
 
 
 def http_get(url: str):
-    with urllib.request.urlopen(url, timeout=15) as r:
+    with urllib.request.urlopen(url, timeout=60) as r:
         return json.loads(r.read().decode("utf-8"))
 
 
 def http_post(url: str, obj: dict):
     data = json.dumps(obj).encode("utf-8")
     req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"}, method="POST")
-    with urllib.request.urlopen(req, timeout=15) as r:
+    with urllib.request.urlopen(req, timeout=60) as r:
         return json.loads(r.read().decode("utf-8"))
 
 
@@ -48,14 +48,17 @@ def main():
     parser.add_argument("--server", default="http://192.168.0.21:8765")
     parser.add_argument("--client-id", required=True)
     parser.add_argument("--data-npz", required=True)
-    parser.add_argument("--epochs", type=int, default=4)
-    parser.add_argument("--rounds", type=int, default=3)
+    parser.add_argument("--epochs", type=int, default=6)
+    parser.add_argument("--rounds", type=int, default=12)
+    parser.add_argument("--lr", type=float, default=0.006)
     args = parser.parse_args()
 
     arr = np.load(args.data_npz)
     X_local = arr["X"].astype(np.float32)
     y_local = arr["y"].astype(np.int64)
     host = socket.gethostname()
+    # Error-feedback residual buffer preserves clipped Top-k updates across rounds
+    residuals = {}
 
     for target_round in range(1, args.rounds + 1):
         while True:
@@ -76,7 +79,7 @@ def main():
 
         ds = TensorDataset(torch.tensor(X_scaled), torch.tensor(y_local))
         dl = DataLoader(ds, batch_size=64, shuffle=True)
-        opt = torch.optim.Adam(model.parameters(), lr=0.005)
+        opt = torch.optim.Adam(model.parameters(), lr=args.lr)
         loss_fn = nn.CrossEntropyLoss()
 
         model.train()
@@ -101,16 +104,23 @@ def main():
             preds = torch.argmax(model(torch.tensor(X_scaled)), dim=1).numpy()
             local_acc = float(np.mean(preds == y_local))
 
-        # Top-k sparsification on weight deltas (w_local - w_global)
+        # Error-Feedback Top-k sparsification: accumulate clipped residuals across rounds
         sparse_deltas = {}
         bytes_dense = 0
         bytes_sparse = 0
         for k, v in model.state_dict().items():
-            delta = (v.detach().cpu() - global_sd[k]).numpy().ravel()
-            n_total = delta.size
+            raw_delta = (v.detach().cpu() - global_sd[k]).numpy().ravel()
+            eff_delta = raw_delta + residuals.get(k, np.zeros_like(raw_delta))
+            n_total = eff_delta.size
             k_keep = max(1, int(np.ceil(n_total * topk)))
-            top_idx = np.argpartition(np.abs(delta), -k_keep)[-k_keep:]
-            top_val = delta[top_idx]
+            top_idx = np.argpartition(np.abs(eff_delta), -k_keep)[-k_keep:]
+            top_val = eff_delta[top_idx]
+
+            # Save unsent remainder into residual buffer for the next round
+            sent = np.zeros_like(eff_delta)
+            sent[top_idx] = top_val
+            residuals[k] = eff_delta - sent
+
             sparse_deltas[k] = {"idx": top_idx.tolist(), "val": np.round(top_val, 6).tolist()}
             bytes_dense += n_total * 4
             bytes_sparse += k_keep * 8  # int32 index + float32 value
