@@ -20,10 +20,11 @@ PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
+from src.config import CONFIG
 from src.audit.audit_store import AuditStore, DEFAULT_DB
 
 STATIONS_FILE = os.path.join(PROJECT_ROOT, "data", "audit", "semantic_stations.json")
-PG_DSN = os.environ.get("OBJ3_PG_DSN", "dbname=Digital_twin_dev_11 user=obj3_user password=obj3_pass host=127.0.0.1")
+PG_DSN = CONFIG.pg_dsn
 SESSION_SECRET = os.environ.get("OBJ3_SESSION_SECRET", os.urandom(32).hex()).encode("utf-8")
 SESSION_TTL_SEC = 12 * 3600
 
@@ -783,7 +784,7 @@ def make_handler(db_path: str):
                         import psycopg2
                         with sqlite3.connect(db_path) as conn:
                             conn.execute("UPDATE security_events SET pep_status='L2_APPROVED_BY_ANALYST' WHERE window_id=?", (payload["window_id"],))
-                        with psycopg2.connect("dbname=Digital_twin_dev_11 user=obj3_user password=obj3_pass host=127.0.0.1") as pg:
+                        with psycopg2.connect(PG_DSN) as pg:
                             with pg.cursor() as cur:
                                 cur.execute("UPDATE obj3_security_events SET pep_status='L2_APPROVED_BY_ANALYST' WHERE window_id=%s", (payload["window_id"],))
                     except Exception:
@@ -796,8 +797,8 @@ def make_handler(db_path: str):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--host", default="0.0.0.0")
-    parser.add_argument("--port", type=int, default=8500)
+    parser.add_argument("--host", default=CONFIG.dashboard_host)
+    parser.add_argument("--port", type=int, default=CONFIG.dashboard_port)
     parser.add_argument("--db", default=DEFAULT_DB)
     args = parser.parse_args()
 

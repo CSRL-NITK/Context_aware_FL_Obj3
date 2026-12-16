@@ -24,12 +24,14 @@ PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
+from src.config import CONFIG
 from src.collection.obj2_qos_reader import Obj2QoSReader
 from src.pipeline_runner import Objective3Pipeline
 
 STATIONS_FILE = os.path.join(PROJECT_ROOT, "data", "audit", "semantic_stations.json")
-KAFKA_BOOTSTRAP = "127.0.0.1:9092"
-SEMANTIC_TOPIC = "city.telemetry.semantic"
+KAFKA_BOOTSTRAP = CONFIG.kafka_bootstrap
+SEMANTIC_TOPIC = CONFIG.kafka_topic
+CAPTURE_IFACE = CONFIG.capture_iface
 FRESHNESS_SECONDS = 300  # 5 minutes
 
 # Track known IP->MAC bindings across cycles to catch live ARP spoofing MAC flips
@@ -139,11 +141,11 @@ def main():
                 _c.execute("PRAGMA busy_timeout=30000;")
     except Exception:
         pass
-    pipe = Objective3Pipeline(use_hgb=True, bridge="br-obj3-test", ovs_dry_run=True, omada_dry_run=True)
+    pipe = Objective3Pipeline(use_hgb=True, bridge=CONFIG.ovs_bridge, ovs_dry_run=CONFIG.ovs_dry_run, omada_dry_run=True)
     obj2 = Obj2QoSReader()
 
     # Start passive eno1 ARP/DNS monitor thread
-    threading.Thread(target=_tcpdump_arp_dns_worker, args=("eno1",), daemon=True).start()
+    threading.Thread(target=_tcpdump_arp_dns_worker, args=(CAPTURE_IFACE,), daemon=True).start()
 
     consumer = KafkaConsumer(bootstrap_servers=KAFKA_BOOTSTRAP)
     parts = sorted(consumer.partitions_for_topic(SEMANTIC_TOPIC) or {0})

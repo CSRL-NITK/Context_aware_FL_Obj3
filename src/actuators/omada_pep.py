@@ -8,10 +8,11 @@ import json
 import ssl
 import urllib.request
 from typing import Dict, Any
+from src.config import CONFIG
 
-OMADA_BASE = "https://192.168.0.25:8043"
-OMADAC_ID = "654876d2eb11979614e2ae2da932fe9a"
-SITE_ID = "67c151a5d32fde07bb253505"
+OMADA_BASE = CONFIG.omada_url
+OMADAC_ID = CONFIG.omadac_id
+SITE_ID = CONFIG.omada_site_id
 
 
 class OmadaPEPAdapter:

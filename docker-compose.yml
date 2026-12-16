@@ -1,0 +1,45 @@
+services:
+  obj3-detector:
+    build: .
+    network_mode: host
+    env_file: .env
+    volumes:
+      - ./data:/app/data
+    command: python3 src/live_detector_daemon.py
+    restart: unless-stopped
+
+  obj3-dashboard:
+    build: .
+    network_mode: host
+    env_file: .env
+    volumes:
+      - ./data:/app/data
+    command: python3 src/audit/dashboard_server.py
+    restart: unless-stopped
+
+  obj3-fl-coordinator:
+    build: .
+    network_mode: host
+    env_file: .env
+    volumes:
+      - ./data:/app/data
+    command: python3 src/federated/fl_http_server.py --mode coordinator --port ${FL_PORT:-8765}
+    profiles: ["coordinator", "hierarchical"]
+
+  obj3-fl-edge-aggregator:
+    build: .
+    network_mode: host
+    env_file: .env
+    volumes:
+      - ./data:/app/data
+    command: python3 src/federated/fl_http_server.py --mode edge_aggregator --port 8766 --upstream ${FL_UPSTREAM_URL:-http://127.0.0.1:8765}
+    profiles: ["hierarchical"]
+
+  obj3-fl-client:
+    build: .
+    network_mode: host
+    env_file: .env
+    volumes:
+      - ./data:/app/data
+    command: python3 src/federated/fl_http_client.py --client-id ${CLIENT_ID:-vGW-1} --server ${FL_UPSTREAM_URL:-http://127.0.0.1:8765} --data-source ${FL_DATA_SOURCE:-live}
+    profiles: ["client", "hierarchical"]

@@ -8,10 +8,11 @@ import json
 import sqlite3
 from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional
+from src.config import CONFIG
 
-PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-DEFAULT_DB = os.path.join(PROJECT_ROOT, "data", "audit", "objective3_audit.db")
-DEFAULT_JSONL = os.path.join(PROJECT_ROOT, "data", "audit", "security_events.jsonl")
+PROJECT_ROOT = CONFIG.project_root
+DEFAULT_DB = CONFIG.sqlite_path
+DEFAULT_JSONL = CONFIG.jsonl_path
 
 
 class AuditStore:
@@ -148,10 +149,10 @@ class AuditStore:
                 "incident_chain_id": chain_id, "pep_status": pep_status,
             }) + "\n")
 
-        if self.db_path == DEFAULT_DB:
+        if self.db_path == DEFAULT_DB and CONFIG.db_type == "postgres":
             try:
                 import psycopg2
-                with psycopg2.connect("dbname=Digital_twin_dev_11 user=obj3_user password=obj3_pass host=127.0.0.1") as pg:
+                with psycopg2.connect(CONFIG.pg_dsn) as pg:
                     with pg.cursor() as cur:
                         cur.execute(
                             """INSERT INTO obj3_security_events
@@ -195,10 +196,10 @@ class AuditStore:
             )
 
         # Mirror FL round metrics to PostgreSQL so Grafana updates immediately
-        if self.db_path == DEFAULT_DB:
+        if self.db_path == DEFAULT_DB and CONFIG.db_type == "postgres":
             try:
                 import psycopg2
-                with psycopg2.connect("dbname=Digital_twin_dev_11 user=obj3_user password=obj3_pass host=127.0.0.1") as pg:
+                with psycopg2.connect(CONFIG.pg_dsn) as pg:
                     with pg.cursor() as cur:
                         cur.execute(
                             """INSERT INTO obj3_fl_rounds

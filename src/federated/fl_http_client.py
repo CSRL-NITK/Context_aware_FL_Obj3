@@ -47,15 +47,28 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--server", default="http://192.168.0.21:8765")
     parser.add_argument("--client-id", required=True)
-    parser.add_argument("--data-npz", required=True)
+    parser.add_argument("--data-source", choices=["live", "npz"], default="npz")
+    parser.add_argument("--data-npz", default="")
+    parser.add_argument("--vgw-id", default=None)
     parser.add_argument("--epochs", type=int, default=6)
     parser.add_argument("--rounds", type=int, default=12)
     parser.add_argument("--lr", type=float, default=0.006)
     args = parser.parse_args()
 
-    arr = np.load(args.data_npz)
-    X_local = arr["X"].astype(np.float32)
-    y_local = arr["y"].astype(np.int64)
+    X_local = None
+    y_local = None
+    if args.data_source == "live":
+        from src.federated.live_harvester import harvest_live_dataset
+        X_local, y_local = harvest_live_dataset(vgw_id=args.vgw_id)
+        if len(X_local) < 50 and args.data_npz:
+            print(f"[{args.client_id}] Live buffer has {len(X_local)} rows (<50); falling back to {args.data_npz}", flush=True)
+            X_local = None
+    if X_local is None:
+        if not args.data_npz:
+            raise SystemExit("--data-npz required when live buffer is empty")
+        arr = np.load(args.data_npz)
+        X_local = arr["X"].astype(np.float32)
+        y_local = arr["y"].astype(np.int64)
     host = socket.gethostname()
     # Error-feedback residual buffer preserves clipped Top-k updates across rounds
     residuals = {}

@@ -15,8 +15,8 @@ from collections import defaultdict
 from typing import Dict, Any, Optional
 import numpy as np
 
-DEFAULT_EVENTS_LOG = "/home/cse-dept/objective2_qos_phase1/logs/delivery_events/delivery_events.jsonl"
-DEFAULT_STATES_LOG = "/home/cse-dept/objective2_qos_phase1/logs/delivery_state_updates.jsonl"
+DEFAULT_EVENTS_LOG = os.environ.get("OBJ2_EVENTS_LOG", "/home/cse-dept/objective2_qos_phase1/logs/delivery_events/delivery_events.jsonl")
+DEFAULT_STATES_LOG = os.environ.get("OBJ2_STATES_LOG", "/home/cse-dept/objective2_qos_phase1/logs/delivery_state_updates.jsonl")
 
 
 def _parse_ts(ts_str: str) -> float:

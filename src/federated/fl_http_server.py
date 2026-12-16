@@ -12,6 +12,7 @@ import json
 import time
 import threading
 import argparse
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Dict, Any, List
 import numpy as np
@@ -152,6 +153,107 @@ class FLCoordinator:
             return {"status": "ACCEPTED", "received": received, "aggregated": aggregated, "metrics": metrics, "next_round": self.current_round}
 
 
+
+class EdgeAggregator(FLCoordinator):
+    """Tier-2 Hierarchical FL Zone Aggregator: aggregates K local Tier-1 rounds, then uploads EF-TopK zone delta to Tier-3."""
+    def __init__(self, zone_id: str, upstream_url: str, dataset_path: str, models_dir: str,
+                 expected_clients: int = 2, global_rounds: int = 3, edge_rounds: int = 2,
+                 mu: float = 0.01, topk: float = 0.25):
+        super().__init__(dataset_path, models_dir, expected_clients=expected_clients,
+                         max_rounds=global_rounds * edge_rounds, mu=mu, topk=topk)
+        self.zone_id = zone_id
+        self.upstream_url = upstream_url.rstrip("/")
+        self.global_rounds = global_rounds
+        self.edge_rounds = edge_rounds
+        self.residuals = {}
+        self.base_sd = None
+        self.current_global_round = 1
+        self._pull_upstream(1)
+
+    def _pull_upstream(self, target_global_round: int):
+        while True:
+            try:
+                with urllib.request.urlopen(f"{self.upstream_url}/global_model", timeout=15) as r:
+                    g = json.loads(r.read().decode("utf-8"))
+                if int(g.get("round", 0)) >= target_global_round:
+                    sd = {k: torch.tensor(v, dtype=torch.float32) for k, v in g["state_dict"].items()}
+                    self.model.load_state_dict(sd)
+                    self.base_sd = {k: v.clone() for k, v in sd.items()}
+                    return
+            except Exception:
+                pass
+            time.sleep(0.3)
+
+    def submit_update(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        with self.lock:
+            cid = payload["client_id"]
+            r = int(payload["round"])
+            if r != self.current_round:
+                return {"status": "STALE_ROUND", "current_round": self.current_round}
+            self.round_updates[cid] = payload
+            received = len(self.round_updates)
+            aggregated = False
+
+            if received >= self.expected_clients:
+                total_samples = sum(int(u["num_samples"]) for u in self.round_updates.values())
+                client_states = {ck: self._reconstruct_client_state(u) for ck, u in self.round_updates.items()}
+                avg_state = {}
+                for k in self.model.state_dict().keys():
+                    acc_t = None
+                    for ck, u in self.round_updates.items():
+                        w = client_states[ck][k] * (int(u["num_samples"]) / total_samples)
+                        acc_t = w if acc_t is None else (acc_t + w)
+                    avg_state[k] = acc_t
+                self.model.load_state_dict(avg_state)
+
+                # Every K edge_rounds, forward zone-compressed EF-TopK delta upstream to Tier-3
+                if self.current_round % self.edge_rounds == 0:
+                    sparse_deltas = {}
+                    bytes_dense = 0
+                    bytes_sparse = 0
+                    for k, v in self.model.state_dict().items():
+                        raw_d = (v.detach().cpu() - self.base_sd[k]).numpy().ravel()
+                        eff_d = raw_d + self.residuals.get(k, np.zeros_like(raw_d))
+                        n_tot = eff_d.size
+                        k_keep = max(1, int(np.ceil(n_tot * self.topk)))
+                        idx = np.argpartition(np.abs(eff_d), -k_keep)[-k_keep:]
+                        val = eff_d[idx]
+                        sent = np.zeros_like(eff_d)
+                        sent[idx] = val
+                        self.residuals[k] = eff_d - sent
+                        sparse_deltas[k] = {"idx": idx.tolist(), "val": np.round(val, 6).tolist()}
+                        bytes_dense += n_tot * 4
+                        bytes_sparse += k_keep * 8
+
+                    up_payload = json.dumps({
+                        "client_id": self.zone_id,
+                        "host": self.zone_id,
+                        "round": self.current_global_round,
+                        "num_samples": int(total_samples),
+                        "bytes_dense": int(bytes_dense),
+                        "bytes_sparse": int(bytes_sparse),
+                        "sparse_deltas": sparse_deltas,
+                    }).encode("utf-8")
+                    req = urllib.request.Request(
+                        f"{self.upstream_url}/submit_update",
+                        data=up_payload,
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urllib.request.urlopen(req, timeout=60) as r2:
+                        resp = json.loads(r2.read().decode("utf-8"))
+                    print(f"[EDGE-AGG:{self.zone_id}] Global Round {self.current_global_round} pushed upstream -> {resp['status']}", flush=True)
+                    self.current_global_round += 1
+                    if self.current_global_round <= self.global_rounds:
+                        self._pull_upstream(self.current_global_round)
+
+                self.round_updates.clear()
+                self.current_round += 1
+                aggregated = True
+
+            return {"status": "ACCEPTED", "received": received, "aggregated": aggregated, "metrics": None, "next_round": self.current_round}
+
+
 def make_handler(coord: FLCoordinator):
     """Creates the HTTP request handler for /health, /model, and /submit_update."""
     class Handler(BaseHTTPRequestHandler):
@@ -196,12 +298,29 @@ def main():
     parser.add_argument("--topk", type=float, default=0.25)
     parser.add_argument("--dataset", default=os.path.join(PROJECT_ROOT, "data", "processed", "master_dataset_v5.csv"))
     parser.add_argument("--models-dir", default=os.path.join(PROJECT_ROOT, "data", "models"))
+    parser.add_argument("--mode", choices=["coordinator", "edge_aggregator"], default="coordinator")
+    parser.add_argument("--upstream", default="http://127.0.0.1:8765")
+    parser.add_argument("--zone-id", default="vGW-1")
+    parser.add_argument("--edge-rounds", type=int, default=2)
     args = parser.parse_args()
 
-    coord = FLCoordinator(args.dataset, args.models_dir, expected_clients=args.clients, max_rounds=args.rounds, mu=args.mu, topk=args.topk)
+    if args.mode == "edge_aggregator":
+        coord = EdgeAggregator(
+            args.zone_id, args.upstream, args.dataset, args.models_dir,
+            expected_clients=args.clients, global_rounds=args.rounds,
+            edge_rounds=args.edge_rounds, mu=args.mu, topk=args.topk,
+        )
+        max_r = args.rounds * args.edge_rounds
+        print(f"[EDGE-AGG:{args.zone_id}] Listening on {args.host}:{args.port} -> upstream {args.upstream} (edge_rounds={args.edge_rounds}, global_rounds={args.rounds})", flush=True)
+    else:
+        coord = FLCoordinator(args.dataset, args.models_dir, expected_clients=args.clients, max_rounds=args.rounds, mu=args.mu, topk=args.topk)
+        max_r = args.rounds
+        print(f"[FL-SERVER] Listening on {args.host}:{args.port} (FedProx mu={args.mu}, TopK={args.topk}, clients={args.clients}, rounds={args.rounds})", flush=True)
+
+    ThreadingHTTPServer.allow_reuse_address = True
     srv = ThreadingHTTPServer((args.host, args.port), make_handler(coord))
-    print(f"[FL-SERVER] Listening on {args.host}:{args.port} (FedProx mu={args.mu}, TopK={args.topk}, clients={args.clients}, rounds={args.rounds})", flush=True)
-    while coord.current_round <= args.rounds:
+    srv.timeout = 0.5
+    while coord.current_round <= max_r:
         srv.handle_request()
     t_end = time.time() + 2.0
     srv.timeout = 0.5
