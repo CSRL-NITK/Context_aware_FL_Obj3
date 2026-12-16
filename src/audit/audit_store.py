@@ -194,6 +194,23 @@ class AuditStore:
                  total_samples, bytes_dense, bytes_sparse, comp, global_acc, global_f1),
             )
 
+        # Mirror FL round metrics to PostgreSQL so Grafana updates immediately
+        if self.db_path == DEFAULT_DB:
+            try:
+                import psycopg2
+                with psycopg2.connect("dbname=Digital_twin_dev_11 user=obj3_user password=obj3_pass host=127.0.0.1") as pg:
+                    with pg.cursor() as cur:
+                        cur.execute(
+                            """INSERT INTO obj3_fl_rounds
+                               (ts, round_num, algorithm, clients_json, total_samples,
+                                bytes_dense, bytes_sparse, compression_ratio, global_accuracy, global_macro_f1)
+                               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                            (ts, round_num, algorithm, json.dumps(clients), total_samples,
+                             bytes_dense, bytes_sparse, comp, global_acc, global_f1),
+                        )
+            except Exception:
+                pass
+
     def log_feedback(self, window_id: str, system_verdict: str, analyst_label: str, note: str = "") -> Dict[str, Any]:
         ts = datetime.now(timezone.utc).isoformat()
         with sqlite3.connect(self.db_path) as conn:
