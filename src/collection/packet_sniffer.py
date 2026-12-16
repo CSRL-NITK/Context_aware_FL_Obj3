@@ -16,6 +16,7 @@ DEFAULT_BPF = (
 
 
 class PacketSniffer:
+    """Captures raw network packets on the target interface into PCAP using tcpdump."""
     def __init__(self, output_pcap: str, interface: str = "lo", bpf_filter: str = None):
         self.output_pcap = output_pcap
         self.interface = interface

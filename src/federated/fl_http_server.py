@@ -32,6 +32,7 @@ NON_FEATURE_COLS = {"window_id", "window_start_utc", "label"}
 
 
 class FLCoordinator:
+    """Central Federated Learning coordinator supporting FedAvg and FedProx+Top-k sparse updates."""
     def __init__(self, dataset_path: str, models_dir: str, expected_clients: int = 3, max_rounds: int = 3, mu: float = 0.05, topk: float = 0.25):
         self.lock = threading.Lock()
         self.expected_clients = expected_clients
@@ -152,6 +153,7 @@ class FLCoordinator:
 
 
 def make_handler(coord: FLCoordinator):
+    """Creates the HTTP request handler for /health, /model, and /submit_update."""
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
             pass

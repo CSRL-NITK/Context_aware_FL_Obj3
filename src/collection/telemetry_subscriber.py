@@ -10,6 +10,7 @@ import threading
 import paho.mqtt.client as mqtt
 
 class TelemetrySubscriber:
+    """Subscribes to live MQTT telemetry topics and logs JSON events for alignment."""
     def __init__(self, output_file: str, host: str = "127.0.0.1", port: int = 1883, topic: str = "testbed/water/#"):
         self.output_file = output_file
         self.host = host

@@ -15,6 +15,7 @@ from torch.utils.data import TensorDataset, DataLoader
 
 
 class WaterAnomalyMLP(nn.Module):
+    """Lightweight 3-layer MLP shared across non-IID Federated Learning gateways."""
     def __init__(self, input_dim: int, num_classes: int = 9):
         super().__init__()
         self.net = nn.Sequential(
@@ -42,6 +43,7 @@ def http_post(url: str, obj: dict):
 
 
 def main():
+    """Runs local FedProx training and uploads Top-k sparsified weight deltas to the FL coordinator."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--server", default="http://192.168.0.21:8765")
     parser.add_argument("--client-id", required=True)

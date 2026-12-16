@@ -15,6 +15,7 @@ DEFAULT_JSONL = os.path.join(PROJECT_ROOT, "data", "audit", "security_events.jso
 
 
 class AuditStore:
+    """Stores security events, FL rounds, and analyst feedback in SQLite, JSONL, and PostgreSQL."""
     def __init__(self, db_path: str = DEFAULT_DB, jsonl_path: str = DEFAULT_JSONL):
         self.db_path = db_path
         self.jsonl_path = jsonl_path
@@ -22,6 +23,7 @@ class AuditStore:
         self._init_db()
 
     def _init_db(self):
+        """Creates SQLite tables (security_events, fl_rounds, analyst_feedback) and migrates missing columns."""
         with sqlite3.connect(self.db_path) as conn:
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS security_events (
@@ -109,6 +111,7 @@ class AuditStore:
         layer2_event: Optional[Dict[str, Any]] = None,
         session_id: str = "default",
     ):
+        """Persists a processed window across SQLite, append-only JSONL, and PostgreSQL."""
         ts = datetime.now(timezone.utc).isoformat()
         pep_status = pep_record.get("ovs_result", {}).get("status", "NO_OP")
         chain_id = decision.get("incident_chain_id", "NONE")
@@ -178,6 +181,7 @@ class AuditStore:
         bytes_sparse: int = 0,
     ):
         ts = datetime.now(timezone.utc).isoformat()
+        """Logs a Federated Learning round with dense/sparse byte counts and compression ratio."""
         comp = round(bytes_dense / max(1, bytes_sparse), 2) if bytes_sparse > 0 else 1.0
         with sqlite3.connect(self.db_path) as conn:
             conn.execute(
@@ -201,6 +205,7 @@ class AuditStore:
         return {"timestamp_utc": ts, "window_id": window_id, "system_verdict": system_verdict, "analyst_label": analyst_label, "note": note}
 
     def get_summary(self) -> Dict[str, Any]:
+        """Returns total logged counts for security events, FL rounds, and analyst feedback."""
         with sqlite3.connect(self.db_path) as conn:
             sec_cnt = conn.execute("SELECT COUNT(*) FROM security_events").fetchone()[0]
             fl_cnt = conn.execute("SELECT COUNT(*) FROM fl_rounds").fetchone()[0]

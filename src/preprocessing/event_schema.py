@@ -11,6 +11,7 @@ import json
 
 @dataclass
 class UnifiedEvent:
+    """Canonical schema normalizing PCAP packets, MQTT/Kafka telemetry, and broker logs."""
     event_id: str                      # Unique event identifier (e.g., EVT_COL001_00001)
     run_id: str                        # Experiment collection session ID
     timestamp_utc: float               # Normalized epoch timestamp (seconds)

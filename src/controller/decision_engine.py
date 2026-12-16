@@ -14,17 +14,22 @@ from .trust_manager import TrustManager
 
 
 class DecisionEngine:
+    """Policy Decision Point (PDP): maps fused verdicts and trust scores to L0/L1/L2 actions."""
     def __init__(self):
         self.fusion = AlertFusionEngine()
         self.trust = TrustManager()
 
     def decide(self, l2_event: Dict[str, Any]) -> Dict[str, Any]:
+        """Runs Layer 3 fusion + Layer 4a trust update and assigns autonomy level & action."""
+        # Layer 3: Correlate Engine A, Engine B, and Engine C into a single verdict and risk score
         fused = self.fusion.fuse(l2_event)
+        # Layer 4a: Update device trust score based on fused risk and verdict
         trust_score = self.trust.update(fused)
         verdict = fused["fused_verdict"]
         risk = fused["fused_risk"]
         agreeing = fused["agreeing_agents"]
 
+        # Layer 4b Policy Ladder: Maintenance -> L2 Block -> L2 Isolate -> L1 Throttle -> L0 Log/Allow
         if verdict == "MAINTENANCE_FAULT":
             action = "MAINTENANCE_ALERT"
             autonomy = "L1"

@@ -19,6 +19,7 @@ TDS_MIN, TDS_MAX = 100.0, 1200.0
 
 
 class FeatureExtractor:
+    """Computes the 19 cyber-physical, protocol, and L2 ARP/DNS features per 1s window."""
     def __init__(self, run_id: str, data_dir: str, label: int = 0):
         self.run_id = run_id
         self.data_dir = data_dir

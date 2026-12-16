@@ -1,14 +1,19 @@
 """
 Layer 6: Neat Application Status, Grafana & Analyst Feedback Dashboard (192.168.0.21:8500).
 Displays live Objective 1 semantic stations discovered from Kafka `city.telemetry.semantic`,
-plus Grafana (:3005 ?kiosk) and Analyst Feedback.
+plus Grafana (:3005 ?kiosk), Light/Dark theme switch, 3D domain-specific device models,
+and Analyst Feedback.
 """
 
 import os
 import sys
 import json
+import time
+import hmac
+import hashlib
 import sqlite3
 import argparse
+from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -18,73 +23,253 @@ if PROJECT_ROOT not in sys.path:
 from src.audit.audit_store import AuditStore, DEFAULT_DB
 
 STATIONS_FILE = os.path.join(PROJECT_ROOT, "data", "audit", "semantic_stations.json")
+PG_DSN = os.environ.get("OBJ3_PG_DSN", "dbname=Digital_twin_dev_11 user=obj3_user password=obj3_pass host=127.0.0.1")
+SESSION_SECRET = os.environ.get("OBJ3_SESSION_SECRET", os.urandom(32).hex()).encode("utf-8")
+SESSION_TTL_SEC = 12 * 3600
+
+
+def _verify_pg_user(user_id: str, password: str) -> bool:
+    """Verifies User ID and PBKDF2-SHA256 password hash against PostgreSQL obj3_dashboard_users."""
+    if not user_id or not password:
+        return False
+    try:
+        import psycopg2
+        with psycopg2.connect(PG_DSN) as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT password_hash FROM obj3_dashboard_users WHERE user_id = %s;", (user_id,))
+                row = cur.fetchone()
+        if not row:
+            return False
+        parts = row[0].split("$")
+        if len(parts) != 3 or parts[0] != "pbkdf2_sha256":
+            return False
+        _, salt, expected_hex = parts
+        dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 100000).hex()
+        return hmac.compare_digest(dk, expected_hex)
+    except Exception:
+        return False
+
+
+def _make_session_token(user_id: str) -> str:
+    """Creates an HMAC-SHA256 signed session cookie token with a 12-hour TTL."""
+    exp = int(time.time()) + SESSION_TTL_SEC
+    payload = f"{user_id}|{exp}"
+    sig = hmac.new(SESSION_SECRET, payload.encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"{payload}|{sig}"
+
+
+def _verify_session_token(token: str):
+    try:
+        parts = token.split("|")
+        if len(parts) != 3:
+            return None
+        user_id, exp_str, sig = parts
+        if int(exp_str) < int(time.time()):
+            return None
+        expected = hmac.new(SESSION_SECRET, f"{user_id}|{exp_str}".encode("utf-8"), hashlib.sha256).hexdigest()
+        if hmac.compare_digest(sig, expected):
+            return user_id
+    except Exception:
+        pass
+    return None
+
 
 HTML_PAGE = """<!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8" />
 <title>Objective 3 — Layer 6 Dashboard</title>
 <style>
-  :root {
-    --bg: #0b1120; --panel: #131c31; --border: #24324d;
-    --text: #e2e8f0; --muted: #94a3b8;
+  :root, [data-theme="dark"] {
+    --bg: linear-gradient(135deg, #0c2342 0%, #0b2e2b 50%, #111827 100%);
+    --panel: rgba(30, 41, 59, 0.52);
+    --panel-apps-bg: linear-gradient(135deg, rgba(30,64,175,0.44) 0%, rgba(29,78,216,0.26) 50%, rgba(14,116,144,0.40) 100%);
+    --panel-grafana-bg: linear-gradient(135deg, rgba(126,34,206,0.42) 0%, rgba(107,33,168,0.26) 50%, rgba(79,70,229,0.38) 100%);
+    --panel-feedback-bg: linear-gradient(135deg, rgba(71,85,105,0.44) 0%, rgba(51,65,85,0.28) 50%, rgba(30,41,59,0.42) 100%);
+    --border: rgba(255, 255, 255, 0.08);
+    --glass-shadow: 0 10px 30px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+    --card-normal-bg: linear-gradient(135deg, rgba(16,185,129,0.40) 0%, rgba(5,150,105,0.24) 50%, rgba(4,120,87,0.42) 100%);
+    --card-attack-bg: linear-gradient(135deg, rgba(239,68,68,0.44) 0%, rgba(185,28,28,0.26) 50%, rgba(153,27,27,0.45) 100%);
+    --card-fault-bg: linear-gradient(135deg, rgba(245,158,11,0.42) 0%, rgba(217,119,6,0.25) 50%, rgba(180,83,9,0.42) 100%);
+    --card-abstain-bg: linear-gradient(135deg, rgba(100,116,139,0.38) 0%, rgba(71,85,105,0.24) 50%, rgba(51,65,85,0.40) 100%);
+    --input-bg: rgba(15, 23, 42, 0.65); --heading: #f8fafc;
+    --text: #e2e8f0; --muted: #cbd5e1;
     --normal: #10b981; --fault: #f59e0b; --attack: #ef4444; --abstain: #64748b;
+    --badge-normal-text: #6ee7b7; --badge-fault-text: #fde68a;
+    --badge-attack-text: #fca5a5; --badge-abstain-text: #e2e8f0;
+  }
+  [data-theme="light"] {
+    --bg: linear-gradient(135deg, #bae6fd 0%, #a7f3d0 50%, #99f6e4 100%);
+    --panel: rgba(255, 255, 255, 0.56);
+    --panel-apps-bg: linear-gradient(135deg, rgba(147,197,253,0.62) 0%, rgba(186,230,253,0.46) 50%, rgba(125,211,252,0.58) 100%);
+    --panel-grafana-bg: linear-gradient(135deg, rgba(216,180,254,0.62) 0%, rgba(233,213,255,0.46) 50%, rgba(196,181,253,0.60) 100%);
+    --panel-feedback-bg: linear-gradient(135deg, rgba(148,163,184,0.68) 0%, rgba(178,190,205,0.58) 50%, rgba(100,116,139,0.56) 100%);
+    --border: rgba(255, 255, 255, 0.28);
+    --glass-shadow: 0 10px 28px rgba(15, 23, 42, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    --card-normal-bg: linear-gradient(135deg, rgba(110,231,183,0.65) 0%, rgba(167,243,208,0.48) 50%, rgba(52,211,153,0.56) 100%);
+    --card-attack-bg: linear-gradient(135deg, rgba(252,165,165,0.68) 0%, rgba(254,202,202,0.50) 50%, rgba(248,113,113,0.58) 100%);
+    --card-fault-bg: linear-gradient(135deg, rgba(253,224,71,0.66) 0%, rgba(254,240,138,0.48) 50%, rgba(251,191,36,0.58) 100%);
+    --card-abstain-bg: linear-gradient(135deg, rgba(203,213,225,0.64) 0%, rgba(226,232,240,0.48) 50%, rgba(148,163,184,0.52) 100%);
+    --input-bg: rgba(255, 255, 255, 0.72); --heading: #0f172a;
+    --text: #0f172a; --muted: #334155;
+    --normal: #059669; --fault: #d97706; --attack: #dc2626; --abstain: #64748b;
+    --badge-normal-text: #065f46; --badge-fault-text: #92400e;
+    --badge-attack-text: #991b1b; --badge-abstain-text: #334155;
   }
   * { box-sizing: border-box; }
-  body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 24px; }
-  header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 22px; }
-  h1 { font-size: 20px; margin: 0; font-weight: 600; }
+  body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: var(--bg); color: var(--text);
+    margin: 0; padding: 24px;
+    transition: background 0.25s ease, color 0.25s ease;
+  }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 22px; }
+  h1 { font-size: 20px; margin: 0; font-weight: 600; color: var(--heading); }
+  .header-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .pill { font-size: 12px; color: var(--muted); background: var(--panel); border: 1px solid var(--border); padding: 6px 12px; border-radius: 999px; }
-  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; margin-bottom: 20px; }
+  .theme-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--panel); color: var(--text); border: 1px solid var(--border);
+    padding: 6px 13px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    cursor: pointer; transition: border-color 0.2s, transform 0.15s;
+  }
+  .theme-btn:hover { border-color: #0284c7; transform: translateY(-1px); }
+
+  .panel {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 16px;
+    padding: 18px 20px; margin-bottom: 20px;
+    backdrop-filter: blur(18px) saturate(160%); -webkit-backdrop-filter: blur(18px) saturate(160%);
+    box-shadow: var(--glass-shadow);
+    transition: background 0.25s ease, border-color 0.25s ease;
+  }
+  .panel-apps     { background: var(--panel-apps-bg); }
+  .panel-grafana  { background: var(--panel-grafana-bg); }
+  .panel-feedback { background: var(--panel-feedback-bg); }
   .panel-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
-  .panel-head h2 { font-size: 15px; margin: 0; font-weight: 600; color: #f8fafc; }
+  .panel-head h2 { font-size: 15px; margin: 0; font-weight: 600; color: var(--heading); }
 
   .apps-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 18px; perspective: 900px; }
   .app-card {
-    background: linear-gradient(160deg, #18233c 0%, #0f172a 100%);
-    border: 1px solid var(--border); border-radius: 12px; padding: 22px 16px;
+    background: var(--card-abstain-bg);
+    backdrop-filter: blur(14px) saturate(150%); -webkit-backdrop-filter: blur(14px) saturate(150%);
+    box-shadow: var(--glass-shadow);
+    border: 1px solid var(--border); border-radius: 14px; padding: 20px 16px;
     text-align: center; cursor: default;
-    transition: transform 0.35s cubic-bezier(.22,.61,.36,1), box-shadow 0.35s ease, border-color 0.35s ease;
+    transition: transform 0.35s cubic-bezier(.22,.61,.36,1), box-shadow 0.35s ease, border-color 0.35s ease, background 0.25s ease;
     transform-style: preserve-3d;
   }
   .app-card:hover { transform: translateY(-7px) rotateX(8deg) rotateY(-6deg) scale(1.03); }
-  .app-card.NORMAL:hover  { border-color: var(--normal);  box-shadow: 0 14px 28px rgba(16, 185, 129, 0.22); }
-  .app-card.FAULT:hover   { border-color: var(--fault);   box-shadow: 0 14px 28px rgba(245, 158, 11, 0.24); }
-  .app-card.ATTACK:hover  { border-color: var(--attack);  box-shadow: 0 14px 28px rgba(239, 68, 68, 0.28); }
-  .app-card.ABSTAIN:hover { border-color: var(--abstain); box-shadow: 0 14px 28px rgba(100, 116, 139, 0.22); }
+  .app-card.NORMAL  { background: var(--card-normal-bg); }
+  .app-card.FAULT   { background: var(--card-fault-bg); }
+  .app-card.ATTACK  { background: var(--card-attack-bg); }
+  .app-card.ABSTAIN { background: var(--card-abstain-bg); }
+  .app-card.NORMAL:hover  { border-color: rgba(16, 185, 129, 0.35);  box-shadow: 0 14px 28px rgba(16, 185, 129, 0.16), inset 0 1px 0 rgba(255,255,255,0.18); }
+  .app-card.FAULT:hover   { border-color: rgba(245, 158, 11, 0.35);  box-shadow: 0 14px 28px rgba(245, 158, 11, 0.18), inset 0 1px 0 rgba(255,255,255,0.18); }
+  .app-card.ATTACK:hover  { border-color: rgba(239, 68, 68, 0.38);   box-shadow: 0 14px 28px rgba(239, 68, 68, 0.20), inset 0 1px 0 rgba(255,255,255,0.18); }
+  .app-card.ABSTAIN:hover { border-color: rgba(148, 163, 184, 0.30); box-shadow: 0 14px 28px rgba(100, 116, 139, 0.16), inset 0 1px 0 rgba(255,255,255,0.18); }
 
-  .scene-3d { width: 68px; height: 68px; margin: 6px auto 18px; perspective: 400px; }
-  .cube { width: 100%; height: 100%; position: relative; transform-style: preserve-3d; transform: rotateX(-22deg) rotateY(32deg); transition: transform 0.55s cubic-bezier(.22,.61,.36,1); }
-  .app-card:hover .cube { transform: rotateX(-12deg) rotateY(212deg) scale(1.08); }
-  .face { position: absolute; width: 68px; height: 68px; border-radius: 8px; border: 2px solid rgba(255,255,255,0.22); opacity: 0.88; }
-  .face.front  { transform: translateZ(34px); }
-  .face.back   { transform: rotateY(180deg) translateZ(34px); }
-  .face.right  { transform: rotateY(90deg) translateZ(34px); }
-  .face.left   { transform: rotateY(-90deg) translateZ(34px); }
-  .face.top    { transform: rotateX(90deg) translateZ(34px); }
-  .face.bottom { transform: rotateX(-90deg) translateZ(34px); }
+  /* 3D Scene & Hover Rotation (same animation style as original cube) */
+  .scene-3d { width: 84px; height: 84px; margin: 4px auto 14px; perspective: 460px; display: flex; align-items: center; justify-content: center; }
+  .model-3d {
+    width: 68px; height: 68px; position: relative;
+    transform-style: preserve-3d;
+    transform: rotateX(-20deg) rotateY(30deg);
+    transition: transform 0.55s cubic-bezier(.22,.61,.36,1);
+  }
+  .app-card:hover .model-3d { transform: rotateX(-12deg) rotateY(212deg) scale(1.08); }
 
-  .NORMAL .face  { background: radial-gradient(circle at 30% 30%, #34d399, #065f46); box-shadow: inset 0 0 14px rgba(16,185,129,0.5); }
-  .FAULT .face   { background: radial-gradient(circle at 30% 30%, #fbbf24, #92400e); box-shadow: inset 0 0 14px rgba(245,158,11,0.5); }
-  .ATTACK .face  { background: radial-gradient(circle at 30% 30%, #f87171, #991b1b); box-shadow: inset 0 0 16px rgba(239,68,68,0.65); animation: pulseAttack 1.4s infinite alternate; }
-  .ABSTAIN .face { background: radial-gradient(circle at 30% 30%, #94a3b8, #334155); box-shadow: inset 0 0 12px rgba(148,163,184,0.35); }
-  @keyframes pulseAttack { from { filter: brightness(1); } to { filter: brightness(1.3); } }
+  /* State Accent Colors for 3D Parts */
+  .NORMAL  { --m-hi: #34d399; --m-mid: #059669; --m-lo: #064e3b; --m-glow: rgba(16,185,129,0.55); }
+  .FAULT   { --m-hi: #fbbf24; --m-mid: #d97706; --m-lo: #78350f; --m-glow: rgba(245,158,11,0.55); }
+  .ATTACK  { --m-hi: #f87171; --m-mid: #dc2626; --m-lo: #7f1d1d; --m-glow: rgba(239,68,68,0.72); }
+  .ABSTAIN { --m-hi: #94a3b8; --m-mid: #475569; --m-lo: #1e293b; --m-glow: rgba(148,163,184,0.35); }
+  .ATTACK .model-3d { animation: pulseAttack 1.4s infinite alternate; }
+  @keyframes pulseAttack { from { filter: brightness(1); } to { filter: brightness(1.32); } }
 
-  .app-name { font-size: 14px; font-weight: 600; margin-bottom: 4px; color: #f1f5f9; }
-  .app-sub { font-size: 11px; color: var(--muted); margin-bottom: 10px; }
-  .status-badge { display: inline-block; padding: 4px 12px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: 0.7px; }
-  .badge-NORMAL  { background: rgba(16,185,129,0.16); color: #34d399; border: 1px solid rgba(16,185,129,0.4); }
-  .badge-FAULT   { background: rgba(245,158,11,0.16); color: #fbbf24; border: 1px solid rgba(245,158,11,0.4); }
-  .badge-ATTACK  { background: rgba(239,68,68,0.18);  color: #f87171; border: 1px solid rgba(239,68,68,0.45); }
-  .badge-ABSTAIN { background: rgba(100,116,139,0.2); color: #cbd5e1; border: 1px solid rgba(148,163,184,0.35); }
+  /* Reusable 3D Box Primitive inside model-3d */
+  .p3d { position: absolute; left: 50%; top: 50%; transform-style: preserve-3d; }
+  .p3d .f {
+    position: absolute; inset: 0;
+    border: 1px solid rgba(255,255,255,0.16);
+    background: linear-gradient(145deg, var(--m-hi), var(--m-lo));
+    box-shadow: inset 0 0 10px var(--m-glow);
+    opacity: 0.92;
+  }
+
+  /* 1) Hydroponics 3D Model: Reservoir + 2 Grow Trays + LED Light Bar + Plant Pods */
+  .m-hydro .tray-base { width: 52px; height: 14px; margin: -7px 0 0 -26px; transform: translateY(20px); }
+  .m-hydro .tray-base .f { border-radius: 3px; }
+  .m-hydro .tray-mid  { width: 46px; height: 10px; margin: -5px 0 0 -23px; transform: translateY(2px); }
+  .m-hydro .tray-top  { width: 46px; height: 6px;  margin: -3px 0 0 -23px; transform: translateY(-22px); }
+  .m-hydro .tray-top .f { background: linear-gradient(90deg, #e0f2fe, #7dd3fc); box-shadow: 0 0 12px rgba(125,211,252,0.75); }
+  .m-hydro .post-l { width: 5px; height: 42px; margin: -21px 0 0 -2.5px; transform: translate3d(-19px, -2px, 0); }
+  .m-hydro .post-r { width: 5px; height: 42px; margin: -21px 0 0 -2.5px; transform: translate3d(19px, -2px, 0); }
+  .m-hydro .pod {
+    width: 10px; height: 12px; margin: -6px 0 0 -5px;
+    border-radius: 50% 50% 20% 20%;
+    background: radial-gradient(circle at 35% 30%, #86efac, #15803d);
+    box-shadow: 0 0 6px rgba(74,222,128,0.6);
+  }
+
+  /* 2) Water Testbed 3D Model: Cylindrical Tank + Water Level + Top Ultrasonic Sensor */
+  .m-water .tank-seg {
+    position: absolute; left: 50%; top: 50%;
+    width: 18px; height: 44px; margin: -22px 0 0 -9px;
+    border-radius: 2px;
+    border: 1px solid rgba(255,255,255,0.22);
+    background: linear-gradient(180deg, rgba(255,255,255,0.16) 0%, var(--m-mid) 42%, var(--m-lo) 100%);
+    box-shadow: inset 0 0 8px var(--m-glow);
+  }
+  .m-water .cap { width: 38px; height: 8px; margin: -4px 0 0 -19px; transform: translateY(-24px); }
+  .m-water .cap .f { background: linear-gradient(145deg, #cbd5e1, #475569); border-radius: 4px; }
+  .m-water .eye {
+    position: absolute; left: 50%; top: 50%;
+    width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px;
+    border-radius: 50%; background: radial-gradient(circle, #e0f2fe, #0284c7);
+    border: 1.5px solid #94a3b8;
+  }
+
+  /* 3) Indoor Air Quality (IAQ) 3D Model: Slanted Sensor Pod + Vents + Status Ring */
+  .m-iaq .chassis { width: 46px; height: 38px; margin: -19px 0 0 -23px; transform: translateY(4px); }
+  .m-iaq .chassis .f { border-radius: 8px; }
+  .m-iaq .chassis .f-front {
+    background: linear-gradient(160deg, var(--m-hi), var(--m-lo));
+  }
+  .m-iaq .chassis .f-front::after {
+    content: ""; position: absolute; left: 8px; right: 8px; top: 10px; height: 14px;
+    background: repeating-linear-gradient(180deg, rgba(15,23,42,0.55) 0 2px, transparent 2px 5px);
+    border-radius: 2px;
+  }
+  .m-iaq .ring {
+    width: 30px; height: 6px; margin: -3px 0 0 -15px;
+    transform: translateY(-18px);
+  }
+  .m-iaq .ring .f { background: var(--m-hi); box-shadow: 0 0 12px var(--m-glow); border-radius: 4px; }
+
+  /* 4) Outdoor Air Quality (OAQ) 3D Model: Multi-Louvered Stevenson Shield + Pole + Cap */
+  .m-oaq .pole { width: 8px; height: 22px; margin: -11px 0 0 -4px; transform: translateY(20px); }
+  .m-oaq .pole .f { background: linear-gradient(90deg, #94a3b8, #475569); }
+  .m-oaq .louver1 { width: 38px; height: 7px; margin: -3.5px 0 0 -19px; transform: translateY(6px); }
+  .m-oaq .louver2 { width: 42px; height: 7px; margin: -3.5px 0 0 -21px; transform: translateY(-3px); }
+  .m-oaq .louver3 { width: 38px; height: 7px; margin: -3.5px 0 0 -19px; transform: translateY(-12px); }
+  .m-oaq .solar   { width: 34px; height: 5px; margin: -2.5px 0 0 -17px; transform: translateY(-22px) rotateX(12deg); }
+  .m-oaq .solar .f { background: linear-gradient(135deg, #1e3a8a, #0f172a); border-color: #60a5fa; }
+
+  .app-name { font-size: 15px; font-weight: 600; color: var(--heading); margin-bottom: 4px; }
+  .app-sub  { font-size: 11px; color: var(--muted); margin-bottom: 10px; }
+  .status-badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: 0.4px; }
+  .badge-NORMAL  { background: rgba(16,185,129,0.16); color: var(--badge-normal-text);  border: 1px solid rgba(16,185,129,0.4); }
+  .badge-FAULT   { background: rgba(245,158,11,0.16); color: var(--badge-fault-text);   border: 1px solid rgba(245,158,11,0.4); }
+  .badge-ATTACK  { background: rgba(239,68,68,0.18);  color: var(--badge-attack-text);  border: 1px solid rgba(239,68,68,0.45); }
+  .badge-ABSTAIN { background: rgba(100,116,139,0.2); color: var(--badge-abstain-text); border: 1px solid rgba(148,163,184,0.35); }
 
   .split { display: grid; grid-template-columns: 1fr; gap: 20px; }
-  iframe { width: 100%; height: 62vh; min-height: 540px; border: 1px solid var(--border); border-radius: 8px; background: #0b1120; }
+  iframe { width: 100%; height: 62vh; min-height: 540px; border: 1px solid var(--border); border-radius: 8px; background: #000000; }
   .btn { background: #0284c7; color: #fff; border: none; padding: 7px 14px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; text-decoration: none; }
   .btn:hover { background: #0369a1; }
   .fb-form { display: grid; gap: 10px; margin-bottom: 14px; }
   .fb-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  input, select { width: 100%; background: #0b1120; color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; font-size: 13px; }
+  input, select { width: 100%; background: var(--input-bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; font-size: 13px; }
   table { width: 100%; border-collapse: collapse; font-size: 12px; }
   th, td { padding: 7px 8px; border-bottom: 1px solid var(--border); text-align: left; }
   th { color: var(--muted); font-weight: 600; }
@@ -93,19 +278,23 @@ HTML_PAGE = """<!DOCTYPE html>
 <body>
   <header>
     <h1>Objective 3 — Layer 6 Operations Dashboard</h1>
-    <div class="pill">Obj 1 Source: Kafka city.telemetry.semantic (:9092)</div>
+    <div class="header-right">
+      <div class="pill">Obj 1 Source: Kafka city.telemetry.semantic (:9092)</div>
+      <button id="theme-toggle" class="theme-btn" type="button" onclick="toggleTheme()">☀️ Light Mode</button>
+      <button class="theme-btn" type="button" onclick="logoutUser()">Logout</button>
+    </div>
   </header>
 
-  <section class="panel">
+  <section class="panel panel-apps">
     <div class="panel-head">
-      <h2>Applications Health (Obj 1 Semantic Streams — 3D Status Models)</h2>
+      <h2>Applications Health (Obj 1 Semantic Streams — 3D Device Models)</h2>
       <span style="font-size:12px;color:var(--muted);">States: NORMAL &middot; FAULT &middot; ATTACK &middot; ABSTAIN</span>
     </div>
     <div class="apps-grid" id="apps-grid"></div>
   </section>
 
   <div class="split">
-    <section class="panel">
+    <section class="panel panel-grafana">
       <div class="panel-head">
         <h2>Grafana Telemetry &amp; Security Dashboard</h2>
         <a id="grafana-link" class="btn" href="#" target="_blank" rel="noopener">Open Grafana (:3005)</a>
@@ -113,10 +302,10 @@ HTML_PAGE = """<!DOCTYPE html>
       <iframe id="grafana-frame" title="Grafana Dashboard"></iframe>
     </section>
 
-    <section class="panel">
+    <section class="panel panel-feedback">
       <div class="panel-head">
         <h2>Analyst Feedback</h2>
-        <span id="fb-status" style="font-size:12px;color:#34d399;"></span>
+        <span id="fb-status" style="font-size:12px;color:var(--normal);"></span>
       </div>
       <form class="fb-form" onsubmit="submitFeedback(event)">
         <div class="fb-row">
@@ -140,9 +329,89 @@ HTML_PAGE = """<!DOCTYPE html>
   </div>
 
 <script>
-const grafanaUrl = window.location.protocol + '//' + window.location.hostname + ':3005/d/obj3-security/objective-3-security-and-federated-learning?orgId=1&refresh=5s&kiosk';
-document.getElementById('grafana-frame').src = grafanaUrl;
-document.getElementById('grafana-link').href = grafanaUrl;
+function box3d(cls, w, h, d) {
+  const hw = w / 2, hh = h / 2, hd = d / 2;
+  return `
+    <div class="p3d ${cls}" style="width:${w}px;height:${h}px;margin:${-hh}px 0 0 ${-hw}px;">
+      <div class="f f-front" style="transform:translateZ(${hd}px);"></div>
+      <div class="f f-back"  style="transform:rotateY(180deg) translateZ(${hd}px);"></div>
+      <div class="f f-right" style="width:${d}px;left:${hw-hd}px;transform:rotateY(90deg) translateZ(${hw}px);"></div>
+      <div class="f f-left"  style="width:${d}px;left:${hw-hd}px;transform:rotateY(-90deg) translateZ(${hw}px);"></div>
+      <div class="f f-top"   style="height:${d}px;top:${hh-hd}px;transform:rotateX(90deg) translateZ(${hh}px);"></div>
+      <div class="f f-bot"   style="height:${d}px;top:${hh-hd}px;transform:rotateX(-90deg) translateZ(${hh}px);"></div>
+    </div>`;
+}
+
+function build3DModel(name, domain) {
+  const key = (name + ' ' + domain).toLowerCase();
+  if (key.includes('hydro')) {
+    return `
+      <div class="model-3d m-hydro">
+        ${box3d('tray-base', 52, 14, 34)}
+        ${box3d('tray-mid', 46, 9, 28)}
+        ${box3d('tray-top', 46, 5, 24)}
+        ${box3d('post-l', 5, 42, 5)}
+        ${box3d('post-r', 5, 42, 5)}
+        <div class="p3d pod" style="transform:translate3d(-11px,-5px,8px);"></div>
+        <div class="p3d pod" style="transform:translate3d(0px,-5px,8px);"></div>
+        <div class="p3d pod" style="transform:translate3d(11px,-5px,8px);"></div>
+      </div>`;
+  }
+  if (key.includes('water')) {
+    let segs = '';
+    for (let i = 0; i < 8; i++) {
+      segs += `<div class="tank-seg" style="transform:rotateY(${i * 45}deg) translateZ(20px);"></div>`;
+    }
+    return `
+      <div class="model-3d m-water">
+        ${segs}
+        ${box3d('cap', 38, 8, 38)}
+        <div class="eye" style="transform:translate3d(-7px,-24px,20px);"></div>
+        <div class="eye" style="transform:translate3d(7px,-24px,20px);"></div>
+      </div>`;
+  }
+  if (key.includes('outdoor') || key.includes('oaq') || key.includes('weather')) {
+    return `
+      <div class="model-3d m-oaq">
+        ${box3d('pole', 8, 22, 8)}
+        ${box3d('louver1', 38, 7, 38)}
+        ${box3d('louver2', 42, 7, 42)}
+        ${box3d('louver3', 38, 7, 38)}
+        ${box3d('solar', 34, 5, 28)}
+      </div>`;
+  }
+  if (key.includes('iaq') || key.includes('indoor') || key.includes('air')) {
+    return `
+      <div class="model-3d m-iaq">
+        ${box3d('chassis', 46, 38, 24)}
+        ${box3d('ring', 30, 6, 18)}
+      </div>`;
+  }
+  // Fallback 3D IoT node
+  return `
+    <div class="model-3d m-iaq">
+      ${box3d('chassis', 48, 34, 34)}
+      ${box3d('ring', 16, 12, 16)}
+    </div>`;
+}
+
+function applyTheme(theme) {
+  document.documentElement.setAttribute('data-theme', theme);
+  localStorage.setItem('obj3_theme', theme);
+  const btn = document.getElementById('theme-toggle');
+  btn.textContent = theme === 'dark' ? '☀️ Light Mode' : '🌙 Dark Mode';
+  const grafanaUrl = window.location.protocol + '//' + window.location.hostname +
+    ':3005/d/obj3-security/objective-3-security-and-federated-learning?orgId=1&refresh=5s&kiosk&theme=dark';
+  document.getElementById('grafana-frame').src = grafanaUrl;
+  document.getElementById('grafana-link').href = grafanaUrl;
+}
+
+function toggleTheme() {
+  const cur = document.documentElement.getAttribute('data-theme') || 'dark';
+  applyTheme(cur === 'dark' ? 'light' : 'dark');
+}
+
+applyTheme(localStorage.getItem('obj3_theme') || 'dark');
 
 function renderApps(apps) {
   if (!apps.length) {
@@ -152,17 +421,18 @@ function renderApps(apps) {
   document.getElementById('apps-grid').innerHTML = apps.map(a => `
     <div class="app-card ${a.state}">
       <div class="scene-3d">
-        <div class="cube">
-          <div class="face front"></div><div class="face back"></div>
-          <div class="face right"></div><div class="face left"></div>
-          <div class="face top"></div><div class="face bottom"></div>
-        </div>
+        ${build3DModel(a.name, a.domain)}
       </div>
       <div class="app-name">${a.name}</div>
       <div class="app-sub">${a.domain} &middot; ${a.last_ts || 'no recent data'}</div>
       <span class="status-badge badge-${a.state}">${a.state}</span>
     </div>
   `).join('');
+}
+
+async function logoutUser() {
+  await fetch('/api/logout', { method: 'POST' });
+  window.location.href = '/login';
 }
 
 async function loadAll() {
@@ -207,7 +477,145 @@ setInterval(loadAll, 5000);
 """
 
 
+
+LOGIN_PAGE = """<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Security Manager</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: linear-gradient(rgba(6, 14, 28, 0.36), rgba(6, 14, 28, 0.48)),
+                url('/login_bg.jpg') center center / cover no-repeat fixed;
+    color: #f8fafc;
+    min-height: 100vh;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 30px 24px;
+  }
+  .brand-header {
+    text-align: center;
+    margin-top: 6px;
+  }
+  .brand-logo {
+    width: 118px;
+    height: 118px;
+    object-fit: contain;
+    border-radius: 50%;
+    padding: 10px;
+    background: rgba(255, 255, 255, 0.94);
+    border: 2px solid rgba(56, 189, 248, 0.55);
+    box-shadow: 0 0 24px rgba(56, 189, 248, 0.25);
+    display: block;
+    margin: 0 auto 12px;
+  }
+  .brand-title {
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    color: #f8fafc;
+    text-shadow: 0 2px 12px rgba(0, 0, 0, 0.55);
+    margin: 0;
+  }
+  .login-center {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    margin-top: 34px;
+  }
+  .login-card {
+    width: 100%;
+    max-width: 360px;
+    background: linear-gradient(135deg, rgba(15, 23, 42, 0.62) 0%, rgba(12, 74, 110, 0.42) 100%);
+    border: 1px solid rgba(125, 211, 252, 0.22);
+    border-radius: 16px;
+    padding: 26px 24px;
+    backdrop-filter: blur(18px) saturate(160%);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.40), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  }
+  label {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    color: #cbd5e1;
+    margin-bottom: 6px;
+  }
+  input {
+    width: 100%;
+    background: rgba(15, 23, 42, 0.72);
+    color: #f8fafc;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 14px;
+    margin-bottom: 14px;
+    outline: none;
+  }
+  input::placeholder { color: #94a3b8; }
+  input:focus { border-color: #38bdf8; }
+  .btn {
+    width: 100%;
+    background: linear-gradient(135deg, #0284c7, #0d9488);
+    color: #fff;
+    border: none;
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn:hover { filter: brightness(1.08); }
+  .err { color: #fca5a5; font-size: 12px; min-height: 18px; margin-bottom: 8px; font-weight: 600; text-align: center; }
+</style>
+</head>
+<body>
+  <div class="brand-header">
+    <img class="brand-logo" src="/logo.png" alt="CSRL Logo" />
+    <h1 class="brand-title">Security Manager</h1>
+  </div>
+  <div class="login-center">
+    <div class="login-card">
+      <form onsubmit="doLogin(event)">
+        <label for="uid">ID</label>
+        <input id="uid" type="text" autocomplete="username" placeholder="Enter ID" required />
+        <label for="pwd">Password</label>
+        <input id="pwd" type="password" autocomplete="current-password" placeholder="Enter Password" required />
+        <div id="err" class="err"></div>
+        <button class="btn" type="submit">Login</button>
+      </form>
+    </div>
+  </div>
+<script>
+async function doLogin(ev) {
+  ev.preventDefault();
+  document.getElementById('err').textContent = '';
+  const user_id = document.getElementById('uid').value.trim();
+  const password = document.getElementById('pwd').value;
+  const resp = await fetch('/api/login', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ user_id, password })
+  });
+  if (resp.ok) {
+    window.location.href = '/';
+  } else {
+    const data = await resp.json().catch(() => ({}));
+    document.getElementById('err').textContent = data.error || 'Invalid ID or Password';
+  }
+}
+</script>
+</body>
+</html>
+"""
+
+
 def _classify_app_state(row) -> str:
+    """Maps the latest audit verdict/action for a station to NORMAL, FAULT, ATTACK, or ABSTAIN."""
     if row is None:
         return "ABSTAIN"
     verdict = (row["fused_verdict"] or "").upper()
@@ -228,17 +636,70 @@ def make_handler(db_path: str):
         def log_message(self, format, *args):
             pass
 
-        def _send(self, code: int, body: bytes, ctype: str):
+        def _send(self, code: int, body: bytes, ctype: str, extra_headers=None):
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
+            if extra_headers:
+                for k, v in extra_headers.items():
+                    self.send_header(k, v)
             self.end_headers()
             self.wfile.write(body)
 
+        def _redirect(self, loc: str):
+            self.send_response(302)
+            self.send_header("Location", loc)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def _current_user(self):
+            cookie_hdr = self.headers.get("Cookie", "")
+            if not cookie_hdr:
+                return None
+            c = SimpleCookie()
+            try:
+                c.load(cookie_hdr)
+            except Exception:
+                return None
+            if "obj3_session" not in c:
+                return None
+            return _verify_session_token(c["obj3_session"].value)
+
         def do_GET(self):
             path, _, _ = self.path.partition("?")
+            if path == "/login_bg.jpg":
+                bg_path = os.path.join(os.path.dirname(__file__), "login_bg.jpg")
+                if os.path.exists(bg_path):
+                    with open(bg_path, "rb") as bf:
+                        self._send(200, bf.read(), "image/jpeg")
+                else:
+                    self._send(404, b"", "image/jpeg")
+                return
+            if path == "/logo.png":
+                logo_path = os.path.join(os.path.dirname(__file__), "csrl_logo.png")
+                if os.path.exists(logo_path):
+                    with open(logo_path, "rb") as lf:
+                        self._send(200, lf.read(), "image/png")
+                else:
+                    self._send(404, b"", "image/png")
+                return
+            if path == "/login":
+                if self._current_user():
+                    self._redirect("/")
+                    return
+                self._send(200, LOGIN_PAGE.encode("utf-8"), "text/html; charset=utf-8")
+                return
+
+            user = self._current_user()
             if path in ("/", "/index.html"):
+                if not user:
+                    self._redirect("/login")
+                    return
                 self._send(200, HTML_PAGE.encode("utf-8"), "text/html; charset=utf-8")
+                return
+
+            if not user:
+                self._send(401, b'{"error":"unauthorized"}', "application/json")
                 return
 
             stations = []
@@ -278,6 +739,36 @@ def make_handler(db_path: str):
                     self._send(404, b'{"error":"not found"}', "application/json")
 
         def do_POST(self):
+            if self.path == "/api/login":
+                length = int(self.headers.get("Content-Length", 0))
+                payload = json.loads(self.rfile.read(length).decode("utf-8"))
+                uid = str(payload.get("user_id", "")).strip()
+                pwd = str(payload.get("password", ""))
+                if _verify_pg_user(uid, pwd):
+                    tok = _make_session_token(uid)
+                    self._send(
+                        200,
+                        json.dumps({"ok": True, "user_id": uid}).encode("utf-8"),
+                        "application/json",
+                        extra_headers={"Set-Cookie": f"obj3_session={tok}; Path=/; HttpOnly; SameSite=Lax; Max-Age={SESSION_TTL_SEC}"},
+                    )
+                else:
+                    self._send(401, b'{"ok":false,"error":"Invalid User ID or Password"}', "application/json")
+                return
+
+            if self.path == "/api/logout":
+                self._send(
+                    200,
+                    b'{"ok":true}',
+                    "application/json",
+                    extra_headers={"Set-Cookie": "obj3_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"},
+                )
+                return
+
+            if not self._current_user():
+                self._send(401, b'{"error":"unauthorized"}', "application/json")
+                return
+
             if self.path == "/api/feedback":
                 length = int(self.headers.get("Content-Length", 0))
                 payload = json.loads(self.rfile.read(length).decode("utf-8"))

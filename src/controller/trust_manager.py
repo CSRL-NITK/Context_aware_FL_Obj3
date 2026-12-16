@@ -10,20 +10,24 @@ from typing import Dict
 
 
 class TrustManager:
+    """Maintains per-device trust scores in [0.0, 1.0] to drive L0/L1/L2 autonomy."""
     def __init__(self, initial_trust: float = 1.0, recovery_step: float = 0.04):
         self.initial_trust = initial_trust
         self.recovery_step = recovery_step
         self.scores: Dict[str, float] = {}
 
     def get_trust(self, source_id: str) -> float:
+        """Returns the current trust score for source_id (defaults to initial_trust=1.0)."""
         return self.scores.get(source_id, self.initial_trust)
 
     def update(self, fusion_result: Dict) -> float:
+        """Updates trust with hysteresis: faults do not penalize; threats decay; normal windows slowly recover."""
         src = fusion_result.get("source_id", "unknown")
         verdict = fusion_result.get("fused_verdict", "NORMAL")
         risk = float(fusion_result.get("fused_risk", 0.0))
 
         curr = self.get_trust(src)
+        # Hardware faults should trigger maintenance, not punitive network blocking
         if verdict == "MAINTENANCE_FAULT":
             new_score = curr
         elif risk >= 0.75:

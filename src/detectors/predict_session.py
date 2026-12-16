@@ -22,6 +22,7 @@ from src.detectors.ml_anomaly import CLASS_NAMES, predict_hybrid
 
 
 def main():
+    """Scores a feature CSV offline using the saved Engine C hybrid ML models."""
     parser = argparse.ArgumentParser(description="Run Engine A + Engine C inference on a captured session")
     parser.add_argument("--input", default=None, help="Path to feature_matrix_*.csv (defaults to latest)")
     parser.add_argument("--model-dir", default=os.path.join(PROJECT_ROOT, "data", "models"))

@@ -33,7 +33,9 @@ DEVICE_TO_VGW: Dict[str, str] = {
 
 
 class VirtualGatewayRouter:
+    """Assigns each device IP, station ID, or protocol to its logical Virtual Gateway (vGW-1/2/3)."""
     def assign_vgw(self, source_id: str = "", protocol: str = "") -> str:
+        """Looks up exact device/IP match first, then falls back to keyword and protocol heuristics."""
         key = (source_id or "").strip().lower()
         if key in DEVICE_TO_VGW:
             return DEVICE_TO_VGW[key]

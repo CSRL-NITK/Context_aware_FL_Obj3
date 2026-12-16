@@ -16,6 +16,7 @@ from .pcap_parser import PcapParser
 
 
 class TimeAligner:
+    """Aligns cyber packet events and physical sensor readings into fixed 1.0s windows."""
     def __init__(self, window_size_sec: float = 1.0):
         self.window_size = window_size_sec
 

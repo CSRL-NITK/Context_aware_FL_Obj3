@@ -50,16 +50,19 @@ CLASS_NAMES = {
 
 
 def get_feature_columns(df: pd.DataFrame):
+    """Extracts the numeric feature columns used for model training and inference."""
     return [c for c in df.columns if c not in NON_FEATURE_COLS and pd.api.types.is_numeric_dtype(df[c])]
 
 
 def compute_fpr(y_true_bin, y_pred_bin) -> float:
+    """Computes False Positive Rate (FP / (FP + TN)) for binary anomaly detection."""
     tn = int(np.sum((y_true_bin == 0) & (y_pred_bin == 0)))
     fp = int(np.sum((y_true_bin == 0) & (y_pred_bin == 1)))
     return float(fp / max(1, fp + tn))
 
 
 def predict_hybrid(X_scaled, iso_forest, clf, conf_threshold: float = 0.80):
+    """Two-stage inference: supervised classifier for high-confidence classes, Isolation Forest for zero-day outliers."""
     """2-Stage Hierarchical Hybrid prediction with UNKNOWN_ZERO_DAY fallback."""
     iso_raw = iso_forest.predict(X_scaled)  # 1=inlier, -1=outlier
     probs = clf.predict_proba(X_scaled)
@@ -81,6 +84,7 @@ def predict_hybrid(X_scaled, iso_forest, clf, conf_threshold: float = 0.80):
 
 
 def train_and_evaluate(dataset_path: str, model_dir: str):
+    """Trains StandardScaler, IsolationForest, RandomForest, and HistGradientBoosting on master_dataset_v5.csv."""
     os.makedirs(model_dir, exist_ok=True)
     df = pd.read_csv(dataset_path)
     feature_cols = get_feature_columns(df)

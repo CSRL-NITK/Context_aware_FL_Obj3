@@ -8,6 +8,7 @@ import shutil
 import time
 
 class LogHarvester:
+    """Tails broker/system log files in the background and appends timestamped lines to JSONL."""
     def __init__(self, output_file: str, source_log: str = "/var/log/mosquitto/mosquitto.log"):
         self.output_file = output_file
         self.source_log = source_log

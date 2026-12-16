@@ -12,6 +12,7 @@ from typing import Dict, Any, List
 CONFIG_PATH = os.path.join(os.path.dirname(__file__), "..", "..", "configs", "testbed_config.yaml")
 
 class WaterSensorNode:
+    """Simulates physical water quality sensor readings (pH, TDS, temperature) with optional fault injection."""
     def __init__(self, device_cfg: Dict[str, Any]):
         self.device_id = device_cfg["id"]
         self.metric = device_cfg["metric"]

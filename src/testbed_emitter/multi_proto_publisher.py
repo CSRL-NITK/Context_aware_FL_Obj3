@@ -40,6 +40,7 @@ def run_http_server(host: str, port: int, stop_event: threading.Event):
 
 # --- Multi-Protocol Traffic Generator ---
 class MultiProtocolPublisher:
+    """Publishes simulated water sensor telemetry over MQTT, HTTP, and CoAP."""
     def __init__(self, config_file: str = CONFIG_PATH):
         with open(config_file, "r") as f:
             self.cfg = yaml.safe_load(f)

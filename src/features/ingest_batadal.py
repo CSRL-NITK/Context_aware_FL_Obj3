@@ -23,6 +23,7 @@ MODEL_DIR = os.path.join(PROJECT_ROOT, "data", "models")
 
 
 def evaluate_batadal_physical_agent():
+    """Evaluates Engine A physical rules against the BATADAL water distribution benchmark."""
     df1 = pd.read_csv(os.path.join(BATADAL_DIR, "training_dataset_1.csv"))
     df2 = pd.read_csv(os.path.join(BATADAL_DIR, "training_dataset_2.csv"))
     df_test = pd.read_csv(os.path.join(BATADAL_DIR, "test_dataset.csv"))

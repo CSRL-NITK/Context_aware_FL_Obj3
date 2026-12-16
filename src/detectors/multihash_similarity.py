@@ -30,6 +30,7 @@ KNOWN_ATTACK_SIGNATURES: Dict[str, bytes] = {
 
 
 def _ctph_chunks(data: bytes) -> set:
+    """Computes context-triggered piecewise hash (CTPH) rolling-window chunk hashes."""
     if len(data) < 16:
         return set()
     # Sliding 6-byte context-shingled digests (resilient to IP/port length shifts)
@@ -41,6 +42,7 @@ def _ctph_chunks(data: bytes) -> set:
 
 
 def _nilsimsa_bits(data: bytes) -> List[int]:
+    """Computes a 128-bit Nilsimsa-style trigram locality-sensitive digest."""
     if len(data) < 24:
         return []
     acc = [0] * 64
@@ -53,6 +55,7 @@ def _nilsimsa_bits(data: bytes) -> List[int]:
 
 
 def _tlsh_quartile_hist(data: bytes) -> List[int]:
+    """Computes a 32-bucket TLSH-style trigram quartile histogram."""
     if len(data) < 50:
         return []
     buckets = [0] * 32
@@ -89,6 +92,7 @@ def _bit_sim(a: List[int], b: List[int]) -> float:
 
 
 class ConfidenceAwareMultiHash:
+    """3-way payload similarity matcher (CTPH + Nilsimsa + TLSH_Q) with short-payload abstention."""
     def __init__(self, match_threshold: float = 0.55):
         self.match_threshold = match_threshold
         self.signatures: List[Tuple[str, set, List[int], List[int]]] = []

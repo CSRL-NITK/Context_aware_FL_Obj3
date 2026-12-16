@@ -12,12 +12,14 @@ from typing import Dict, Any
 
 
 class AlertFusionEngine:
+    """Fuses Engine A, B, and C outputs into a unified verdict, risk score, and incident chain."""
     def __init__(self, chain_window: int = 10):
         self.chain_seq = 0
         self.active_chains: Dict[str, str] = {}
         self.chain_stages: Dict[str, deque] = defaultdict(lambda: deque(maxlen=chain_window))
 
     def _update_chain(self, source_id: str, vgw_id: str, stage_label: str, is_threat: bool) -> Dict[str, Any]:
+        """Appends distinct attack stages to the per-source sliding incident chain."""
         if not is_threat:
             return {"incident_chain_id": self.active_chains.get(source_id, "NONE"), "chain_length": len(self.chain_stages[source_id]), "chain_stages": list(self.chain_stages[source_id])}
 
@@ -36,6 +38,7 @@ class AlertFusionEngine:
         }
 
     def fuse(self, l2_event: Dict[str, Any]) -> Dict[str, Any]:
+        """Correlates Layer 2 agent verdicts with fault-first safety rules and multi-agent weighting."""
         ea = l2_event["engine_a"]
         eb = l2_event["engine_b"]
         ec = l2_event["engine_c"]

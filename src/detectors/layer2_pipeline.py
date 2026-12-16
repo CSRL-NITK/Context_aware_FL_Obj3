@@ -28,12 +28,15 @@ BASELINE_16_FEATURES = [
 
 
 class Layer2Pipeline:
+    """Runs vGW routing plus Engine A (Physics), Engine B (Protocol+MultiHash), and Engine C (Hybrid ML)."""
     def __init__(self, models_dir: str = DEFAULT_MODELS_DIR, use_hgb: bool = True):
+        # Virtual gateway router (vGW-1/2/3) and deterministic/ML detection engines
         self.router = VirtualGatewayRouter()
         self.engine_a = ProcessRuleEngine()
         self.engine_b = ProtocolRuleEngine()
         self.multihash = ConfidenceAwareMultiHash(match_threshold=0.55)
 
+        # Load pre-trained StandardScaler, zero-day Isolation Forest, and supervised classifier (HGB/RF)
         self.scaler = joblib.load(os.path.join(models_dir, "scaler.joblib"))
         self.iso_forest = joblib.load(os.path.join(models_dir, "isolation_forest.joblib"))
         clf_name = "hist_gradient_boosting.joblib" if use_hgb else "random_forest.joblib"
@@ -71,11 +74,23 @@ class Layer2Pipeline:
         probs = self.clf.predict_proba(x_scaled)[0]
         max_prob = float(np.max(probs))
         iso_raw = self.iso_forest.predict(x_scaled)[0]
+        # Suppress scale-induced volume alerts from Engine C when Engine A & calibrated Engine B confirm NORMAL
+        suppressed_by_cal = False
+        if (
+            "active_node_count" in row
+            and res_a["state"] == "NORMAL"
+            and res_b["state"] == "NORMAL"
+            and ml_label in ("MITM", "DOS", "UNKNOWN_ZERO_DAY")
+        ):
+            suppressed_by_cal = True
+            ml_label = "NORMAL"
+
         res_c = {
             "label": ml_label,
             "confidence": round(max_prob, 4),
             "iso_outlier": bool(iso_raw == -1),
             "is_anomaly": ml_label != "NORMAL",
+            "suppressed_by_calibration": suppressed_by_cal,
             "model": self.clf_name,
         }
 

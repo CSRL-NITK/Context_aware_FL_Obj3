@@ -20,6 +20,7 @@ DEFAULT_STATES_LOG = "/home/cse-dept/objective2_qos_phase1/logs/delivery_state_u
 
 
 def _parse_ts(ts_str: str) -> float:
+    """Converts an Objective 2 ISO/space timestamp string into a UTC epoch float."""
     if not ts_str:
         return 0.0
     try:
@@ -29,6 +30,7 @@ def _parse_ts(ts_str: str) -> float:
 
 
 class Obj2QoSReader:
+    """Reads real-time packet rate, byte rate, IAT, and protocol shares from Objective 2 QoS SQLite DB."""
     def __init__(
         self,
         events_log: str = DEFAULT_EVENTS_LOG,

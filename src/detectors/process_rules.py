@@ -20,6 +20,7 @@ sys.path.insert(0, PROJECT_ROOT)
 
 
 class ProcessRuleEngine:
+    """Engine A: Evaluates physical water bounds (pH/TDS) and separates sensor faults from FDI attacks."""
     def __init__(
         self,
         ph_min: float = 6.5,
@@ -37,6 +38,7 @@ class ProcessRuleEngine:
         self.ph_history: deque = deque(maxlen=history_len)
 
     def reset_history(self):
+        """Clears the rolling pH history buffer between independent sessions or DataFrames."""
         self.ph_history.clear()
 
     def evaluate_row(self, row: Dict[str, Any]) -> Dict[str, Any]:
@@ -94,6 +96,7 @@ class ProcessRuleEngine:
         }
 
     def evaluate_dataframe(self, df: pd.DataFrame) -> pd.DataFrame:
+        """Evaluates all rows in a feature DataFrame sequentially while maintaining rolling pH history."""
         self.reset_history()
         results = [self.evaluate_row(row) for row in df.to_dict(orient="records")]
         res_df = pd.DataFrame(results)

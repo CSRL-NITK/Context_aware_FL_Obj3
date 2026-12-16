@@ -20,6 +20,7 @@ def _make_client(client_id: str) -> mqtt.Client:
 
 
 def run_fdi_attack(broker_host="127.0.0.1", broker_port=1883, duration=60, attack_value=2.1):
+    """Injects out-of-bounds pH/TDS values over MQTT to test Engine A FDI detection."""
     """Injects chemically invalid pH readings into the MQTT broker."""
     client = _make_client("attacker_fdi_node")
     client.connect(broker_host, broker_port, 60)
@@ -49,6 +50,7 @@ def run_fdi_attack(broker_host="127.0.0.1", broker_port=1883, duration=60, attac
 
 
 def run_dos_attack(broker_host="127.0.0.1", broker_port=1883, duration=60, rate_pkts_per_sec=500):
+    """Generates high-rate MQTT traffic bursts to test Engine B volumetric DoS detection."""
     """Floods the MQTT broker with high-frequency packets."""
     client = _make_client("attacker_dos_flood")
     client.connect(broker_host, broker_port, 60)

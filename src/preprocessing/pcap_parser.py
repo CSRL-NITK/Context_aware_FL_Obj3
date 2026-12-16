@@ -11,6 +11,7 @@ from typing import List, Dict, Any
 
 
 class PcapParser:
+    """Parses captured PCAP files via Scapy/dpkt into UnifiedEvent records."""
     def __init__(self, pcap_path: str):
         self.pcap_path = pcap_path
 
