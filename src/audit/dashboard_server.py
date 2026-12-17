@@ -705,6 +705,8 @@ CHAINS_PAGE = """<!DOCTYPE html>
   <div class="stats-row">
     <div class="stat-box"><div class="stat-lbl">Active Incident Chains</div><div class="stat-val" id="st-chains">0</div></div>
     <div class="stat-box"><div class="stat-lbl">Multi-Stage Chains</div><div class="stat-val" id="st-multi">0</div></div>
+    <div class="stat-box"><div class="stat-lbl">Latest Threat Score</div><div class="stat-val" id="st-threat">0.00</div></div>
+    <div class="stat-box"><div class="stat-lbl">Latest Confidence</div><div class="stat-val" id="st-conf">0.00</div></div>
     <div class="stat-box"><div class="stat-lbl">Graph Nodes</div><div class="stat-val" id="st-nodes">0</div></div>
     <div class="stat-box"><div class="stat-lbl">Graph Edges</div><div class="stat-val" id="st-edges">0</div></div>
   </div>
@@ -728,7 +730,7 @@ CHAINS_PAGE = """<!DOCTYPE html>
       <thead>
         <tr>
           <th>Chain ID</th><th>vGW</th><th>Source</th><th>Stage Progression</th>
-          <th>Events</th><th>Max Risk</th><th>Min Trust</th><th>Action</th><th>Last Seen (UTC)</th>
+          <th>Events</th><th>Threat Score</th><th>Confidence</th><th>Min Trust</th><th>Action</th><th>Last Seen (UTC)</th>
         </tr>
       </thead>
       <tbody id="chains-tbody"></tbody>
@@ -811,6 +813,8 @@ async function loadChains() {
 
   document.getElementById('st-chains').textContent = chains.length;
   document.getElementById('st-multi').textContent = chains.filter(c => (c.stages || []).length > 1).length;
+  document.getElementById('st-threat').textContent = (data.latest_threat_score ?? 0).toFixed(2);
+  document.getElementById('st-conf').textContent = (data.latest_confidence ?? 0).toFixed(2);
   document.getElementById('st-nodes').textContent = graph.nodes.length;
   document.getElementById('st-edges').textContent = graph.edges.length;
   document.getElementById('last-refresh').textContent = 'Updated: ' + new Date().toLocaleTimeString();
@@ -825,12 +829,13 @@ async function loadChains() {
       <td>${c.source_id}</td>
       <td>${(c.stages || []).map((s, i) => (i > 0 ? '<span class="stage-arrow">&rarr;</span>' : '') + `<span class="stage-pill">${s}</span>`).join('')}</td>
       <td>${c.event_count}</td>
-      <td>${c.max_risk}</td>
+      <td><b>${(c.threat_score ?? c.max_risk ?? 0).toFixed(2)}</b></td>
+      <td><b>${(c.confidence ?? 0).toFixed(2)}</b></td>
       <td>${c.min_trust}</td>
       <td><b>${c.latest_action}</b></td>
       <td>${(c.last_ts || '').slice(0, 19).replace('T', ' ')}</td>
     </tr>
-  `).join('') : '<tr><td colspan="9" style="color:var(--muted);">No multi-stage incident chains recorded yet.</td></tr>';
+  `).join('') : '<tr><td colspan="10" style="color:var(--muted);">No multi-stage incident chains recorded yet.</td></tr>';
 }
 
 loadChains();
@@ -996,13 +1001,15 @@ def make_handler(db_path: str):
                 elif path == "/api/incident_chains":
                     rows = conn.execute(
                         "SELECT timestamp_utc, vgw_id, source_id, fused_verdict, fused_risk, trust_score, "
-                        "decision_action, incident_chain_id, layer3_4_json "
+                        "decision_action, incident_chain_id, layer2_json, layer3_4_json "
                         "FROM security_events ORDER BY id DESC LIMIT 250"
                     ).fetchall()
                     chains_map = {}
                     nodes = {}
                     edges = {}
-                    for r in rows:
+                    latest_threat = 0.0
+                    latest_conf = 0.0
+                    for idx_r, r in enumerate(rows):
                         vgw = r["vgw_id"] or "vGW-3"
                         src_id = r["source_id"] or "unknown"
                         verd = r["fused_verdict"] or "NORMAL"
@@ -1010,6 +1017,11 @@ def make_handler(db_path: str):
                         risk = float(r["fused_risk"] or 0.0)
                         trust = float(r["trust_score"] if r["trust_score"] is not None else 1.0)
                         cid = r["incident_chain_id"] or "NONE"
+                        l2_obj = json.loads(r["layer2_json"] or "{}")
+                        conf = float((l2_obj.get("engine_c") or {}).get("confidence", 0.0))
+                        if idx_r == 0:
+                            latest_threat = round(risk, 4)
+                            latest_conf = round(conf, 4)
                         is_threat = verd not in ("NORMAL", "")
 
                         nodes[f"v:{vgw}"] = {"id": f"v:{vgw}", "label": vgw, "col": 0, "kind": "vgw"}
@@ -1031,15 +1043,20 @@ def make_handler(db_path: str):
                                 chains_map[cid] = {
                                     "chain_id": cid, "vgw_id": vgw, "source_id": src_id,
                                     "stages": l34.get("chain_stages") or [verd],
-                                    "event_count": 0, "max_risk": risk, "min_trust": trust,
+                                    "event_count": 0, "max_risk": risk, "threat_score": risk,
+                                    "confidence": conf, "min_trust": trust,
                                     "latest_action": act, "last_ts": r["timestamp_utc"],
                                 }
                             ch = chains_map[cid]
                             ch["event_count"] += 1
                             ch["max_risk"] = round(max(ch["max_risk"], risk), 3)
+                            ch["threat_score"] = ch["max_risk"]
+                            ch["confidence"] = round(max(ch["confidence"], conf), 3)
                             ch["min_trust"] = round(min(ch["min_trust"], trust), 3)
 
                     payload = {
+                        "latest_threat_score": latest_threat,
+                        "latest_confidence": latest_conf,
                         "chains": list(chains_map.values())[:30],
                         "graph": {"nodes": list(nodes.values())[:32], "edges": list(edges.values())[:60]},
                     }
