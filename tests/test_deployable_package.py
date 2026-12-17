@@ -104,3 +104,20 @@ def test_hierarchical_fl_3tier_round():
     assert c2.returncode == 0
     assert t2.returncode == 0
     assert t3.returncode == 0
+
+
+def test_fl_model_hot_reload_in_engine_c():
+    from src.detectors.layer2_pipeline import Layer2Pipeline
+    pipe = Layer2Pipeline()
+    assert pipe.fl_model is not None
+    res = pipe.evaluate_window({
+        "window_id": "test_fl_reload",
+        "pkt_rate": 25.0, "byte_rate": 3200.0, "avg_pkt_size": 128.0,
+        "iat_mean_ms": 40.0, "iat_std_ms": 5.0,
+        "pct_mqtt": 1.0, "pct_http": 0.0, "pct_coap": 0.0,
+        "val_ph": 7.1, "val_tds": 350.0, "ph_delta": 0.0, "tds_delta": 0.0,
+        "is_out_of_bounds": 0, "process_deviation_score": 0.0,
+        "cross_delay_ms": 10.0, "missing_sensor_flag": 0,
+    })
+    assert res["engine_c"]["fl_model_active"] is True
+    assert "+FL_MLP" in res["engine_c"]["model"]

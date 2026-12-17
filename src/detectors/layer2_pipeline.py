@@ -43,6 +43,31 @@ class Layer2Pipeline:
         self.clf = joblib.load(os.path.join(models_dir, clf_name))
         self.clf_name = clf_name
 
+        # Hot-reloadable Federated Learning global model (FedProx + EF-TopK)
+        self.fl_model_path = os.path.join(models_dir, "federated_global_mlp_fedprox_topk.pt")
+        self.fl_model_mtime = 0.0
+        self.fl_model = None
+        self._maybe_reload_fl_model()
+
+    def _maybe_reload_fl_model(self) -> None:
+        """Hot-reloads federated_global_mlp_fedprox_topk.pt whenever FL updates it on disk."""
+        if not os.path.exists(self.fl_model_path):
+            return
+        try:
+            mtime = os.path.getmtime(self.fl_model_path)
+            if mtime <= self.fl_model_mtime and self.fl_model is not None:
+                return
+            import torch
+            from src.federated.fl_model import WaterAnomalyMLP
+            mlp = WaterAnomalyMLP(input_dim=len(BASELINE_16_FEATURES), num_classes=len(CLASS_NAMES))
+            sd = torch.load(self.fl_model_path, map_location="cpu", weights_only=True)
+            mlp.load_state_dict(sd)
+            mlp.eval()
+            self.fl_model = mlp
+            self.fl_model_mtime = mtime
+        except Exception:
+            pass
+
     def evaluate_window(
         self,
         row: Dict[str, Any],
@@ -66,14 +91,33 @@ class Layer2Pipeline:
             if res_b["state"] == "NORMAL":
                 res_b["state"] = "PAYLOAD_SIGNATURE_MATCH"
 
-        # Engine C: 2-Stage Hybrid ML (IsolationForest + HGB/RF)
+        # Engine C: 2-Stage Hybrid ML (IsolationForest + HGB/RF + hot-reloaded FL global MLP)
+        self._maybe_reload_fl_model()
         x_vec = np.array([[float(row.get(col, 0.0)) for col in BASELINE_16_FEATURES]], dtype=float)
         x_scaled = self.scaler.transform(x_vec)
-        labels = predict_hybrid(x_scaled, self.iso_forest, self.clf, conf_threshold=0.80)
-        ml_label = labels[0]
         probs = self.clf.predict_proba(x_scaled)[0]
+        fl_active = False
+        if self.fl_model is not None:
+            try:
+                import torch
+                with torch.no_grad():
+                    fl_probs = torch.softmax(self.fl_model(torch.tensor(x_scaled, dtype=torch.float32)), dim=1).numpy()[0]
+                if fl_probs.shape == probs.shape:
+                    probs = 0.70 * probs + 0.30 * fl_probs
+                    fl_active = True
+            except Exception:
+                pass
         max_prob = float(np.max(probs))
+        top_idx = int(np.argmax(probs))
         iso_raw = self.iso_forest.predict(x_scaled)[0]
+        if max_prob >= 0.80:
+            ml_label = CLASS_NAMES.get(top_idx, f"CLASS_{top_idx}")
+        elif iso_raw == -1:
+            ml_label = "UNKNOWN_ZERO_DAY"
+        elif top_idx != 0:
+            ml_label = "SUSPICIOUS_LOW_CONF"
+        else:
+            ml_label = "NORMAL"
         # Suppress scale-induced volume alerts from Engine C when Engine A & calibrated Engine B confirm NORMAL
         suppressed_by_cal = False
         if (
@@ -91,7 +135,8 @@ class Layer2Pipeline:
             "iso_outlier": bool(iso_raw == -1),
             "is_anomaly": ml_label != "NORMAL",
             "suppressed_by_calibration": suppressed_by_cal,
-            "model": self.clf_name,
+            "fl_model_active": fl_active,
+            "model": f"{self.clf_name}+FL_MLP" if fl_active else self.clf_name,
         }
 
         return {
