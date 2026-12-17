@@ -311,7 +311,7 @@ HTML_PAGE = """<!DOCTYPE html>
         <span id="fb-status" style="font-size:12px;color:var(--normal);"></span>
       </div>
       <form class="fb-form" onsubmit="submitFeedback(event)">
-        <div class="fb-row">
+        <div style="display:grid;grid-template-columns:1.2fr 1fr auto auto;gap:10px;align-items:center;">
           <select id="fb-window"></select>
           <select id="fb-label">
             <option value="APPROVE_L2_ACTION">Approve L2 PEP Action</option>
@@ -320,12 +320,10 @@ HTML_PAGE = """<!DOCTYPE html>
             <option value="FALSE_POSITIVE">False Positive (Normal)</option>
             <option value="ABSTAIN_REVIEW">Abstain / Needs Review</option>
           </select>
+          <button class="btn" type="submit" style="white-space:nowrap;">Submit Feedback</button>
+          <button class="btn" type="button" style="background:linear-gradient(135deg,#6366f1,#0284c7);white-space:nowrap;" onclick="explainSelected()">Explain with LLM</button>
         </div>
-        <input id="fb-note" type="text" placeholder="Analyst observation or action note..." />
-        <div style="display:flex;gap:10px;flex-wrap:wrap;">
-          <button class="btn" type="submit">Submit Feedback</button>
-          <button class="btn" type="button" style="background:linear-gradient(135deg,#6366f1,#0284c7);" onclick="explainSelected()">Explain with LLM</button>
-        </div>
+        <input id="fb-note" type="text" placeholder="Optional analyst observation or action note..." />
       </form>
       <div id="llm-box" style="display:none;margin-bottom:14px;padding:12px 14px;border-radius:10px;border:1px solid var(--border);background:var(--input-bg);font-size:12.5px;line-height:1.45;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
