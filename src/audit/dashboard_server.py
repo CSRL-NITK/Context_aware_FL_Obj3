@@ -282,21 +282,51 @@ HTML_PAGE = """<!DOCTYPE html>
     box-shadow: 0 4px 12px rgba(79, 70, 229, 0.24);
   }
   .btn-ai:hover { box-shadow: 0 6px 18px rgba(79, 70, 229, 0.34); }
+  @keyframes llmReveal {
+    from { opacity: 0; transform: translateY(-8px) scale(0.99); }
+    to   { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  @keyframes pulseGlow {
+    0%, 100% { box-shadow: 0 8px 24px rgba(2, 132, 199, 0.14), inset 0 1px 0 rgba(255,255,255,0.12); }
+    50%      { box-shadow: 0 8px 28px rgba(99, 102, 241, 0.24), inset 0 1px 0 rgba(255,255,255,0.18); }
+  }
   .llm-card {
-    display: none; margin-bottom: 16px; padding: 14px 16px;
-    border-radius: 12px; border: 1px solid var(--border);
-    border-left: 3px solid #38bdf8;
-    background: var(--input-bg);
-    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
-    font-size: 13px; line-height: 1.55;
+    display: none; position: relative; overflow: hidden;
+    margin-bottom: 16px; padding: 16px 18px;
+    border-radius: 12px; border: 1px solid rgba(56, 189, 248, 0.26);
+    background: linear-gradient(135deg, rgba(56,189,248,0.10) 0%, rgba(99,102,241,0.08) 50%, var(--input-bg) 100%);
+    backdrop-filter: blur(16px) saturate(150%); -webkit-backdrop-filter: blur(16px) saturate(150%);
+    font-size: 13px; line-height: 1.6;
+    animation: llmReveal 0.35s cubic-bezier(.22,.61,.36,1) forwards, pulseGlow 4s ease-in-out infinite;
+  }
+  .llm-card::before {
+    content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px;
+    background: linear-gradient(180deg, #38bdf8, #6366f1);
   }
   .llm-hdr { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
   .llm-title { display: inline-flex; align-items: center; gap: 7px; font-weight: 700; font-size: 13px; color: var(--heading); }
   .llm-badge { font-size: 11px; font-weight: 600; color: #38bdf8; background: rgba(56,189,248,0.12); border: 1px solid rgba(56,189,248,0.30); padding: 2px 9px; border-radius: 999px; }
   .fb-form { display: grid; gap: 10px; margin-bottom: 14px; }
   .fb-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  input, select { width: 100%; background: var(--input-bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; font-size: 13px; }
+  input, select {
+    width: 100%; background: var(--input-bg); color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px; padding: 9px 12px; font-size: 13px;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    outline: none;
+  }
+  input:focus, select:focus {
+    border-color: #38bdf8;
+    box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16);
+  }
+  select {
+    appearance: none; -webkit-appearance: none; -moz-appearance: none;
+    padding-right: 34px; cursor: pointer; font-weight: 500;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+  }
+  select option { background: #0f172a; color: #f8fafc; }
+  [data-theme="light"] select option { background: #ffffff; color: #0f172a; }
   table { width: 100%; border-collapse: collapse; font-size: 12px; }
   th, td { padding: 7px 8px; border-bottom: 1px solid var(--border); text-align: left; }
   th { color: var(--muted); font-weight: 600; }
@@ -345,14 +375,14 @@ HTML_PAGE = """<!DOCTYPE html>
             <option value="FALSE_POSITIVE">False Positive (Normal)</option>
             <option value="ABSTAIN_REVIEW">Abstain / Needs Review</option>
           </select>
-          <button class="btn" type="submit" style="white-space:nowrap;">&#10003; Submit Feedback</button>
-          <button class="btn btn-ai" type="button" style="white-space:nowrap;" onclick="explainSelected()">&#10022; Explain with LLM</button>
+          <button class="btn" type="submit" style="white-space:nowrap;">Submit Feedback</button>
+          <button class="btn btn-ai" type="button" style="white-space:nowrap;" onclick="explainSelected()">Explain with LLM</button>
         </div>
         <input id="fb-note" type="text" placeholder="Optional analyst observation or action note..." />
       </form>
       <div id="llm-box" class="llm-card">
         <div class="llm-hdr">
-          <span class="llm-title">&#10022; AI Security Incident Explainer</span>
+          <span class="llm-title">AI Security Incident Explainer</span>
           <span id="llm-src" class="llm-badge">Ready</span>
         </div>
         <div id="llm-text" style="color:var(--text);"></div>
