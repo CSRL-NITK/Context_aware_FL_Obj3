@@ -1,0 +1,62 @@
+{
+  "version": "1.0",
+  "description": "External adaptive SOAR playbooks matched dynamically by verdict, domain, protocol, and risk.",
+  "playbooks": [
+    {
+      "id": "PB-FAULT-01",
+      "name": "Hardware Sensor Maintenance Dispatch",
+      "match": { "verdicts": ["MAINTENANCE_FAULT", "SENSOR_FAULT"], "domains": ["*"], "min_risk": 0.0 },
+      "recommended_action": "MAINTENANCE_TICKET",
+      "steps": ["suppress_sdn_drop", "create_maintenance_ticket", "notify_field_operator"]
+    },
+    {
+      "id": "PB-WATER-FDI-01",
+      "name": "Water/Hydroponics Chemical FDI Safe-Hold",
+      "match": { "verdicts": ["CRITICAL_FDI", "FDI"], "domains": ["smart_water", "hydroponics"], "min_risk": 0.6 },
+      "recommended_action": "SDN_DROP_AND_SAFE_VALVE_HOLD",
+      "steps": ["require_l2_approval", "drop_spoofed_telemetry_flow", "hold_dosing_actuators_safe"]
+    },
+    {
+      "id": "PB-GENERIC-FDI-01",
+      "name": "Generic Cyber-Physical FDI Containment",
+      "match": { "verdicts": ["CRITICAL_FDI", "FDI"], "domains": ["*"], "min_risk": 0.6 },
+      "recommended_action": "SDN_DROP_BLOCK",
+      "steps": ["require_l2_approval", "isolate_compromised_sensor_ip", "flag_physical_twin_mismatch"]
+    },
+    {
+      "id": "PB-L2-MITM-01",
+      "name": "L2 ARP/DNS Spoofing Quarantine",
+      "match": { "verdicts": ["L2_DNS_MITM", "MITM"], "domains": ["*"], "min_risk": 0.5 },
+      "recommended_action": "SDN_QUARANTINE_AND_ARP_PIN",
+      "steps": ["block_rogue_mac_on_switch", "flush_poisoned_arp_cache", "pin_gateway_mac"]
+    },
+    {
+      "id": "PB-DOS-01",
+      "name": "Volumetric DoS / Flood Rate-Limit & Drop",
+      "match": { "verdicts": ["DOS_FLOOD", "DOS"], "domains": ["*"], "min_risk": 0.5 },
+      "recommended_action": "SDN_RATE_LIMIT_OR_DROP",
+      "steps": ["apply_ovs_meter_ratelimit", "escalate_to_drop_if_sustained", "preserve_critical_telemetry"]
+    },
+    {
+      "id": "PB-PAYLOAD-01",
+      "name": "Injection / Backdoor Payload Isolation",
+      "match": { "verdicts": ["PAYLOAD_SIGNATURE_MATCH", "SQLI", "BACKDOOR"], "domains": ["*"], "min_risk": 0.5 },
+      "recommended_action": "SDN_QUARANTINE_ISOLATE",
+      "steps": ["quarantine_source_vlan", "capture_forensic_payload_digest", "alert_soc_analyst"]
+    },
+    {
+      "id": "PB-ZERODAY-01",
+      "name": "Zero-Day / Unknown Anomaly Sandboxing",
+      "match": { "verdicts": ["UNKNOWN_ZERO_DAY", "SUSPICIOUS_LOW_CONF"], "domains": ["*"], "min_risk": 0.3 },
+      "recommended_action": "OBSERVE_THROTTLE_AND_HARVEST",
+      "steps": ["rate_limit_suspicious_flow", "capture_window_for_fl_review", "request_analyst_label"]
+    },
+    {
+      "id": "PB-NORMAL-00",
+      "name": "Baseline Allow",
+      "match": { "verdicts": ["NORMAL"], "domains": ["*"], "min_risk": 0.0 },
+      "recommended_action": "ALLOW_TRAFFIC",
+      "steps": ["allow_forwarding", "update_trust_recovery"]
+    }
+  ]
+}

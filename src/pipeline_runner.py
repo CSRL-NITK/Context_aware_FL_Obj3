@@ -37,13 +37,14 @@ class Objective3Pipeline:
         target_mac: str = "00-00-00-00-00-00",
         session_id: str = "default",
         human_approved: bool = False,
+        domain: str = "generic",
     ) -> Dict[str, Any]:
         # Step 1 (Layer 2): Run Engines A, B, and C on the incoming 19-feature window
         l2_event = self.layer2.evaluate_window(
             l1_row, source_id=source_id, protocol=protocol, payload_sample=payload_sample
         )
         # Step 2 (Layers 3-4): Fuse engine verdicts, update source trust, and pick L0/L1/L2 action
-        decision = self.controller.decide(l2_event)
+        decision = self.controller.decide(l2_event, domain=domain, protocol=protocol)
         # Step 3 (Layer 5): Enforce or queue action at OVS / Omada (L2 requires human_approved=True)
         pep_rec = self.pep.enforce_decision(decision, target_mac=target_mac, human_approved=human_approved)
         # Step 4 (Layer 6): Record complete per-layer audit trail for Grafana & Analyst Dashboard

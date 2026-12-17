@@ -278,6 +278,7 @@ def main():
                     protocol="MQTT",
                     payload_sample=win_payloads.get(sid),
                     session_id="obj1_obj2_live",
+                    domain=st.get("domain", "generic"),
                 )
             except Exception as exc:
                 print(f"[WARN] process_window({sid}) failed: {exc}", flush=True)

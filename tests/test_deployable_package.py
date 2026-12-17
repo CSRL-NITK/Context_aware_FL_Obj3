@@ -121,3 +121,66 @@ def test_fl_model_hot_reload_in_engine_c():
     })
     assert res["engine_c"]["fl_model_active"] is True
     assert "+FL_MLP" in res["engine_c"]["model"]
+
+
+def test_dynamic_external_playbook_for_new_iot_env():
+    import json
+    from src.controller.playbook_resolver import PlaybookResolver
+    with tempfile.TemporaryDirectory() as tmpdir:
+        # Copy default playbooks + add a brand-new unseen IoT domain playbook
+        pb_new = {
+            "playbooks": [
+                {
+                    "id": "PB-SMARTGRID-DOS-99",
+                    "name": "Smart Grid Substation Flood Containment",
+                    "match": {"verdicts": ["DOS_FLOOD"], "domains": ["smart_grid"], "protocols": ["OPCUA"], "min_risk": 0.5},
+                    "recommended_action": "ISOLATE_SUBSTATION_BREAKER_FLOW",
+                    "steps": ["throttle_opcua_port", "failover_backup_relay"]
+                }
+            ]
+        }
+        with open(os.path.join(tmpdir, "smart_grid.json"), "w", encoding="utf-8") as f:
+            json.dump(pb_new, f)
+        resolver = PlaybookResolver(playbook_dir=tmpdir)
+        match = resolver.resolve(verdict="DOS_FLOOD", risk=0.92, domain="smart_grid", protocol="OPCUA")
+        assert match is not None
+        assert match["playbook_id"] == "PB-SMARTGRID-DOS-99"
+        assert match["recommended_action"] == "ISOLATE_SUBSTATION_BREAKER_FLOW"
+
+
+def test_external_opa_client_and_fallback():
+    import json, threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from src.controller.decision_engine import DecisionEngine
+
+    class MockOPA(BaseHTTPRequestHandler):
+        def log_message(self, *args): pass
+        def do_POST(self):
+            resp = json.dumps({"result": {
+                "autonomy_level": "L2",
+                "decision_action": "BLOCK",
+                "policy_check": "PASSED_OPA_CUSTOM_RULE",
+                "recommended_action": "SDN_DROP_BLOCK"
+            }}).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(resp)))
+            self.end_headers()
+            self.wfile.write(resp)
+
+    srv = HTTPServer(("127.0.0.1", 0), MockOPA)
+    port = srv.server_address[1]
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    try:
+        de = DecisionEngine(opa_url=f"http://127.0.0.1:{port}/v1/data/obj3/policy/decision")
+        out = de.decide({
+            "window_id": "w_opa", "vgw_id": "vGW-1", "source_id": "grid_01",
+            "engine_a": {"state": "NORMAL", "is_anomaly": False, "is_fault": False},
+            "engine_b": {"state": "DOS_BURST_DETECTED", "is_anomaly": True, "severity": 0.95},
+            "engine_c": {"label": "DOS", "is_anomaly": True, "confidence": 0.96},
+        }, domain="smart_grid", protocol="MQTT")
+        assert out["policy_source"] == "OPA_EXTERNAL"
+        assert out["policy_check"] == "PASSED_OPA_CUSTOM_RULE"
+    finally:
+        srv.shutdown()

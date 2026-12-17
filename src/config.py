@@ -99,6 +99,10 @@ class Obj3Config:
     omada_url: str = os.environ.get("OMADA_URL", "https://192.168.0.25:8043")
     omadac_id: str = os.environ.get("OMADAC_ID", "654876d2eb11979614e2ae2da932fe9a")
     omada_site_id: str = os.environ.get("OMADA_SITE_ID", "67c151a5d32fde07bb253505")
+    # External OPA Policy Server & Dynamic Playbooks
+    opa_url: str = os.environ.get("OPA_URL", "")
+    playbook_dir: str = os.environ.get("PLAYBOOK_DIR", os.path.join(PROJECT_ROOT, "playbooks"))
+    playbook_url: str = os.environ.get("PLAYBOOK_URL", "")
     # Optional Grafana
     grafana_url: str = os.environ.get("GRAFANA_URL", "http://127.0.0.1:3005")
     grafana_user: str = os.environ.get("GRAFANA_USER", "admin")
