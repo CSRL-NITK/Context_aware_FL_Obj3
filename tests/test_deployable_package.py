@@ -53,10 +53,13 @@ def test_hierarchical_fl_3tier_round():
     env["OMP_NUM_THREADS"] = "1"
     env["MKL_NUM_THREADS"] = "1"
 
-    # Tier-3 Global Coordinator (expects 1 Tier-2 EdgeAggregator, 1 global round)
+    tmp_fl_dir = tempfile.mkdtemp()
+    # Tier-3 Global Coordinator (isolated temp DB & model path so pytest never pollutes live Grafana)
     t3 = subprocess.Popen(
         [sys.executable, "src/federated/fl_http_server.py", "--mode", "coordinator",
-         "--port", "8775", "--clients", "1", "--rounds", "1", "--mu", "0.01", "--topk", "0.25"],
+         "--port", "8775", "--clients", "1", "--rounds", "1", "--mu", "0.01", "--topk", "0.25",
+         "--audit-db", os.path.join(tmp_fl_dir, "test_audit.db"),
+         "--save-path", os.path.join(tmp_fl_dir, "test_fl.pt")],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env,
     )
     for _ in range(40):

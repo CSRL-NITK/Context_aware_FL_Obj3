@@ -34,7 +34,7 @@ NON_FEATURE_COLS = {"window_id", "window_start_utc", "label"}
 
 class FLCoordinator:
     """Central Federated Learning coordinator supporting FedAvg and FedProx+Top-k sparse updates."""
-    def __init__(self, dataset_path: str, models_dir: str, expected_clients: int = 3, max_rounds: int = 3, mu: float = 0.05, topk: float = 0.25):
+    def __init__(self, dataset_path: str, models_dir: str, expected_clients: int = 3, max_rounds: int = 3, mu: float = 0.05, topk: float = 0.25, audit_db: str = None, save_path: str = None):
         self.lock = threading.Lock()
         self.expected_clients = expected_clients
         self.max_rounds = max_rounds
@@ -43,7 +43,7 @@ class FLCoordinator:
         self.current_round = 1
         self.round_updates: Dict[str, Dict[str, Any]] = {}
         self.history: List[Dict[str, Any]] = []
-        self.audit = AuditStore()
+        self.audit = AuditStore(db_path=audit_db) if audit_db else AuditStore()
 
         df = pd.read_csv(dataset_path)
         self.feature_cols = [c for c in df.columns if c not in NON_FEATURE_COLS and pd.api.types.is_numeric_dtype(df[c])]
@@ -57,7 +57,7 @@ class FLCoordinator:
         self.input_dim = len(self.feature_cols)
         self.num_classes = int(max(y) + 1)
         self.model = WaterAnomalyMLP(self.input_dim, self.num_classes)
-        self.save_path = os.path.join(models_dir, "federated_global_mlp_fedprox_topk.pt")
+        self.save_path = save_path or os.path.join(models_dir, "federated_global_mlp_fedprox_topk.pt")
 
     def serialize_weights(self) -> Dict[str, Any]:
         return {k: v.cpu().numpy().tolist() for k, v in self.model.state_dict().items()}
@@ -302,6 +302,8 @@ def main():
     parser.add_argument("--upstream", default="http://127.0.0.1:8765")
     parser.add_argument("--zone-id", default="vGW-1")
     parser.add_argument("--edge-rounds", type=int, default=2)
+    parser.add_argument("--audit-db", default=None)
+    parser.add_argument("--save-path", default=None)
     args = parser.parse_args()
 
     if args.mode == "edge_aggregator":
@@ -313,7 +315,7 @@ def main():
         max_r = args.rounds * args.edge_rounds
         print(f"[EDGE-AGG:{args.zone_id}] Listening on {args.host}:{args.port} -> upstream {args.upstream} (edge_rounds={args.edge_rounds}, global_rounds={args.rounds})", flush=True)
     else:
-        coord = FLCoordinator(args.dataset, args.models_dir, expected_clients=args.clients, max_rounds=args.rounds, mu=args.mu, topk=args.topk)
+        coord = FLCoordinator(args.dataset, args.models_dir, expected_clients=args.clients, max_rounds=args.rounds, mu=args.mu, topk=args.topk, audit_db=args.audit_db, save_path=args.save_path)
         max_r = args.rounds
         print(f"[FL-SERVER] Listening on {args.host}:{args.port} (FedProx mu={args.mu}, TopK={args.topk}, clients={args.clients}, rounds={args.rounds})", flush=True)
 
