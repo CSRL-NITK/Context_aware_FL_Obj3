@@ -267,8 +267,33 @@ HTML_PAGE = """<!DOCTYPE html>
 
   .split { display: grid; grid-template-columns: 1fr; gap: 20px; }
   iframe { width: 100%; height: 62vh; min-height: 540px; border: 1px solid var(--border); border-radius: 8px; background: #000000; }
-  .btn { background: #0284c7; color: #fff; border: none; padding: 7px 14px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; text-decoration: none; }
-  .btn:hover { background: #0369a1; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: linear-gradient(135deg, #0284c7, #0369a1);
+    color: #fff; border: 1px solid rgba(255,255,255,0.18);
+    padding: 8px 15px; border-radius: 8px; font-size: 12px; font-weight: 600;
+    cursor: pointer; text-decoration: none;
+    box-shadow: 0 4px 12px rgba(2, 132, 199, 0.22);
+    transition: transform 0.15s ease, box-shadow 0.2s ease, filter 0.2s ease;
+  }
+  .btn:hover { transform: translateY(-1px); filter: brightness(1.08); box-shadow: 0 6px 16px rgba(2, 132, 199, 0.30); }
+  .btn-ai {
+    background: linear-gradient(135deg, #4f46e5, #0284c7);
+    box-shadow: 0 4px 12px rgba(79, 70, 229, 0.24);
+  }
+  .btn-ai:hover { box-shadow: 0 6px 18px rgba(79, 70, 229, 0.34); }
+  .llm-card {
+    display: none; margin-bottom: 16px; padding: 14px 16px;
+    border-radius: 12px; border: 1px solid var(--border);
+    border-left: 3px solid #38bdf8;
+    background: var(--input-bg);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
+    font-size: 13px; line-height: 1.55;
+  }
+  .llm-hdr { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+  .llm-title { display: inline-flex; align-items: center; gap: 7px; font-weight: 700; font-size: 13px; color: var(--heading); }
+  .llm-badge { font-size: 11px; font-weight: 600; color: #38bdf8; background: rgba(56,189,248,0.12); border: 1px solid rgba(56,189,248,0.30); padding: 2px 9px; border-radius: 999px; }
   .fb-form { display: grid; gap: 10px; margin-bottom: 14px; }
   .fb-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   input, select { width: 100%; background: var(--input-bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; font-size: 13px; }
@@ -320,17 +345,17 @@ HTML_PAGE = """<!DOCTYPE html>
             <option value="FALSE_POSITIVE">False Positive (Normal)</option>
             <option value="ABSTAIN_REVIEW">Abstain / Needs Review</option>
           </select>
-          <button class="btn" type="submit" style="white-space:nowrap;">Submit Feedback</button>
-          <button class="btn" type="button" style="background:linear-gradient(135deg,#6366f1,#0284c7);white-space:nowrap;" onclick="explainSelected()">Explain with LLM</button>
+          <button class="btn" type="submit" style="white-space:nowrap;">&#10003; Submit Feedback</button>
+          <button class="btn btn-ai" type="button" style="white-space:nowrap;" onclick="explainSelected()">&#10022; Explain with LLM</button>
         </div>
         <input id="fb-note" type="text" placeholder="Optional analyst observation or action note..." />
       </form>
-      <div id="llm-box" style="display:none;margin-bottom:14px;padding:12px 14px;border-radius:10px;border:1px solid var(--border);background:var(--input-bg);font-size:12.5px;line-height:1.45;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-          <strong style="color:var(--heading);">AI Security Explainer</strong>
-          <span id="llm-src" style="font-size:11px;color:var(--muted);"></span>
+      <div id="llm-box" class="llm-card">
+        <div class="llm-hdr">
+          <span class="llm-title">&#10022; AI Security Incident Explainer</span>
+          <span id="llm-src" class="llm-badge">Ready</span>
         </div>
-        <div id="llm-text"></div>
+        <div id="llm-text" style="color:var(--text);"></div>
       </div>
       <table>
         <thead><tr><th>Window</th><th>System</th><th>Analyst Label</th><th>Note</th></tr></thead>
