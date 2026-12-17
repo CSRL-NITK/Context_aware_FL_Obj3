@@ -281,6 +281,7 @@ HTML_PAGE = """<!DOCTYPE html>
   <header>
     <h1>Objective 3 — Layer 6 Operations Dashboard</h1>
     <div class="header-right">
+      <a class="btn" href="/chains" style="background:linear-gradient(135deg,#6366f1,#0284c7);">Event Graph &amp; Chains</a>
       <div class="pill">Obj 1 Source: Kafka city.telemetry.semantic (:9092)</div>
       <button id="theme-toggle" class="theme-btn" type="button" onclick="toggleTheme()">☀️ Light Mode</button>
       <button class="theme-btn" type="button" onclick="logoutUser()">Logout</button>
@@ -646,6 +647,200 @@ async function doLogin(ev) {
 """
 
 
+
+CHAINS_PAGE = """<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<title>Objective 3 — Event Graph &amp; Incident Chains</title>
+<style>
+  :root, [data-theme="dark"] {
+    --bg: linear-gradient(135deg, #0c2342 0%, #0b2e2b 50%, #111827 100%);
+    --panel: linear-gradient(135deg, rgba(30,64,175,0.34) 0%, rgba(15,23,42,0.58) 100%);
+    --border: rgba(255, 255, 255, 0.10);
+    --glass-shadow: 0 10px 30px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+    --heading: #f8fafc; --text: #e2e8f0; --muted: #94a3b8; --input-bg: rgba(15,23,42,0.68);
+  }
+  [data-theme="light"] {
+    --bg: linear-gradient(135deg, #bae6fd 0%, #a7f3d0 50%, #99f6e4 100%);
+    --panel: linear-gradient(135deg, rgba(255,255,255,0.64) 0%, rgba(219,234,254,0.54) 100%);
+    --border: rgba(255, 255, 255, 0.30);
+    --glass-shadow: 0 10px 28px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+    --heading: #0f172a; --text: #0f172a; --muted: #475569; --input-bg: rgba(255,255,255,0.75);
+  }
+  * { box-sizing: border-box; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 24px; min-height: 100vh; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+  h1 { font-size: 20px; margin: 0; color: var(--heading); }
+  .header-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .btn { background: linear-gradient(135deg,#0284c7,#0d9488); color: #fff; border: none; padding: 7px 14px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer; text-decoration: none; }
+  .theme-btn { background: var(--input-bg); color: var(--text); border: 1px solid var(--border); padding: 6px 13px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 18px 20px; margin-bottom: 20px; backdrop-filter: blur(18px) saturate(160%); -webkit-backdrop-filter: blur(18px) saturate(160%); box-shadow: var(--glass-shadow); }
+  .panel-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px; }
+  .panel-head h2 { font-size: 15px; margin: 0; color: var(--heading); }
+  .stats-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin-bottom: 18px; }
+  .stat-box { background: var(--input-bg); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
+  .stat-lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+  .stat-val { font-size: 22px; font-weight: 700; color: var(--heading); margin-top: 4px; }
+  .graph-wrap { width: 100%; overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--input-bg); padding: 10px; }
+  svg { width: 100%; min-width: 780px; height: 390px; display: block; }
+  .stage-pill { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; margin: 2px 4px 2px 0; background: rgba(239,68,68,0.18); color: #fca5a5; border: 1px solid rgba(239,68,68,0.38); }
+  [data-theme="light"] .stage-pill { color: #991b1b; }
+  .stage-arrow { color: var(--muted); font-weight: 700; margin-right: 4px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+  th { color: var(--muted); font-weight: 600; }
+</style>
+</head>
+<body>
+  <header>
+    <h1>Objective 3 — Event Graph &amp; Incident Chains</h1>
+    <div class="header-right">
+      <a class="btn" href="/">Back to Dashboard</a>
+      <button id="theme-toggle" class="theme-btn" type="button" onclick="toggleTheme()">☀️ Light Mode</button>
+      <button class="theme-btn" type="button" onclick="logoutUser()">Logout</button>
+    </div>
+  </header>
+
+  <div class="stats-row">
+    <div class="stat-box"><div class="stat-lbl">Active Incident Chains</div><div class="stat-val" id="st-chains">0</div></div>
+    <div class="stat-box"><div class="stat-lbl">Multi-Stage Chains</div><div class="stat-val" id="st-multi">0</div></div>
+    <div class="stat-box"><div class="stat-lbl">Graph Nodes</div><div class="stat-val" id="st-nodes">0</div></div>
+    <div class="stat-box"><div class="stat-lbl">Graph Edges</div><div class="stat-val" id="st-edges">0</div></div>
+  </div>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Live Causal Event Graph (vGW Zone &rarr; Source Device &rarr; Attack Stage &rarr; Policy Action)</h2>
+      <span style="font-size:12px;color:var(--muted);" id="last-refresh">Updating...</span>
+    </div>
+    <div class="graph-wrap">
+      <svg id="event-svg" viewBox="0 0 980 390"></svg>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Correlated Incident Chains (Layer 3 Multi-Stage Tracking)</h2>
+      <span style="font-size:12px;color:var(--muted);">Ordered by latest activity</span>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Chain ID</th><th>vGW</th><th>Source</th><th>Stage Progression</th>
+          <th>Events</th><th>Max Risk</th><th>Min Trust</th><th>Action</th><th>Last Seen (UTC)</th>
+        </tr>
+      </thead>
+      <tbody id="chains-tbody"></tbody>
+    </table>
+  </section>
+
+<script>
+function applyTheme(t) {
+  document.documentElement.setAttribute('data-theme', t);
+  localStorage.setItem('obj3_theme', t);
+  document.getElementById('theme-toggle').textContent = t === 'dark' ? '☀️ Light Mode' : '🌙 Dark Mode';
+}
+function toggleTheme() {
+  applyTheme((document.documentElement.getAttribute('data-theme') || 'dark') === 'dark' ? 'light' : 'dark');
+}
+applyTheme(localStorage.getItem('obj3_theme') || 'dark');
+
+async function logoutUser() {
+  await fetch('/api/logout', { method: 'POST' });
+  window.location.href = '/login';
+}
+
+function drawGraph(graph) {
+  const svg = document.getElementById('event-svg');
+  const cols = [80, 320, 600, 860];
+  const nodes = graph.nodes || [];
+  const edges = graph.edges || [];
+  const byCol = {0: [], 1: [], 2: [], 3: []};
+  nodes.forEach(n => { (byCol[n.col] = byCol[n.col] || []).push(n); });
+
+  const pos = {};
+  Object.keys(byCol).forEach(c => {
+    const arr = byCol[c];
+    const step = 340 / Math.max(1, arr.length + 1);
+    arr.forEach((n, idx) => {
+      pos[n.id] = { x: cols[c], y: 30 + step * (idx + 1), ...n };
+    });
+  });
+
+  const colorMap = {
+    vgw: '#38bdf8',
+    source: '#34d399',
+    verdict_attack: '#f87171',
+    verdict_fault: '#fbbf24',
+    verdict_normal: '#10b981',
+    action: '#a78bfa'
+  };
+
+  let html = '';
+  const colTitles = ['Virtual Gateway', 'Source Device', 'Detected Verdict / Stage', 'Policy / PEP Action'];
+  colTitles.forEach((t, i) => {
+    html += `<text x="${cols[i]}" y="20" text-anchor="middle" fill="#94a3b8" font-size="11" font-weight="700">${t}</text>`;
+  });
+
+  edges.forEach(e => {
+    const a = pos[e.from], b = pos[e.to];
+    if (!a || !b) return;
+    const mx = (a.x + b.x) / 2;
+    const stroke = e.is_threat ? 'rgba(248,113,113,0.55)' : 'rgba(56,189,248,0.35)';
+    const w = Math.min(4.5, 1.2 + Math.log2(1 + (e.count || 1)) * 0.7);
+    html += `<path d="M ${a.x+58} ${a.y} C ${mx} ${a.y}, ${mx} ${b.y}, ${b.x-58} ${b.y}" fill="none" stroke="${stroke}" stroke-width="${w}" />`;
+  });
+
+  Object.values(pos).forEach(n => {
+    const fill = colorMap[n.kind] || '#64748b';
+    const label = (n.label || '').slice(0, 20);
+    html += `
+      <g transform="translate(${n.x},${n.y})">
+        <rect x="-62" y="-15" width="124" height="30" rx="8" fill="rgba(15,23,42,0.85)" stroke="${fill}" stroke-width="1.6" />
+        <text x="0" y="4" text-anchor="middle" fill="#f8fafc" font-size="11" font-weight="600">${label}</text>
+      </g>`;
+  });
+  svg.innerHTML = html;
+}
+
+async function loadChains() {
+  const data = await (await fetch('/api/incident_chains')).json();
+  const chains = data.chains || [];
+  const graph = data.graph || { nodes: [], edges: [] };
+
+  document.getElementById('st-chains').textContent = chains.length;
+  document.getElementById('st-multi').textContent = chains.filter(c => (c.stages || []).length > 1).length;
+  document.getElementById('st-nodes').textContent = graph.nodes.length;
+  document.getElementById('st-edges').textContent = graph.edges.length;
+  document.getElementById('last-refresh').textContent = 'Updated: ' + new Date().toLocaleTimeString();
+
+  drawGraph(graph);
+
+  const tb = document.getElementById('chains-tbody');
+  tb.innerHTML = chains.length ? chains.map(c => `
+    <tr>
+      <td><b>${c.chain_id}</b></td>
+      <td>${c.vgw_id}</td>
+      <td>${c.source_id}</td>
+      <td>${(c.stages || []).map((s, i) => (i > 0 ? '<span class="stage-arrow">&rarr;</span>' : '') + `<span class="stage-pill">${s}</span>`).join('')}</td>
+      <td>${c.event_count}</td>
+      <td>${c.max_risk}</td>
+      <td>${c.min_trust}</td>
+      <td><b>${c.latest_action}</b></td>
+      <td>${(c.last_ts || '').slice(0, 19).replace('T', ' ')}</td>
+    </tr>
+  `).join('') : '<tr><td colspan="9" style="color:var(--muted);">No multi-stage incident chains recorded yet.</td></tr>';
+}
+
+loadChains();
+setInterval(loadChains, 5000);
+</script>
+</body>
+</html>
+"""
+
+
 def _classify_app_state(row) -> str:
     """Maps the latest audit verdict/action for a station to NORMAL, FAULT, ATTACK, or ABSTAIN."""
     if row is None:
@@ -715,6 +910,12 @@ def make_handler(db_path: str):
                         self._send(200, lf.read(), "image/png")
                 else:
                     self._send(404, b"", "image/png")
+                return
+            if path == "/chains":
+                if not self._current_user():
+                    self._redirect("/login")
+                    return
+                self._send(200, CHAINS_PAGE.encode("utf-8"), "text/html; charset=utf-8")
                 return
             if path == "/login":
                 if self._current_user():
@@ -792,6 +993,57 @@ def make_handler(db_path: str):
                             "layer3_4": json.loads(row["layer3_4_json"] or "{}"),
                         }
                         self._send(200, json.dumps(explainer.explain_event(ev)).encode("utf-8"), "application/json")
+                elif path == "/api/incident_chains":
+                    rows = conn.execute(
+                        "SELECT timestamp_utc, vgw_id, source_id, fused_verdict, fused_risk, trust_score, "
+                        "decision_action, incident_chain_id, layer3_4_json "
+                        "FROM security_events ORDER BY id DESC LIMIT 250"
+                    ).fetchall()
+                    chains_map = {}
+                    nodes = {}
+                    edges = {}
+                    for r in rows:
+                        vgw = r["vgw_id"] or "vGW-3"
+                        src_id = r["source_id"] or "unknown"
+                        verd = r["fused_verdict"] or "NORMAL"
+                        act = r["decision_action"] or "ALLOW"
+                        risk = float(r["fused_risk"] or 0.0)
+                        trust = float(r["trust_score"] if r["trust_score"] is not None else 1.0)
+                        cid = r["incident_chain_id"] or "NONE"
+                        is_threat = verd not in ("NORMAL", "")
+
+                        nodes[f"v:{vgw}"] = {"id": f"v:{vgw}", "label": vgw, "col": 0, "kind": "vgw"}
+                        nodes[f"s:{src_id}"] = {"id": f"s:{src_id}", "label": src_id, "col": 1, "kind": "source"}
+                        v_kind = "verdict_normal" if verd == "NORMAL" else ("verdict_fault" if "FAULT" in verd else "verdict_attack")
+                        nodes[f"d:{verd}"] = {"id": f"d:{verd}", "label": verd, "col": 2, "kind": v_kind}
+                        nodes[f"a:{act}"] = {"id": f"a:{act}", "label": act, "col": 3, "kind": "action"}
+
+                        for u, v in [(f"v:{vgw}", f"s:{src_id}"), (f"s:{src_id}", f"d:{verd}"), (f"d:{verd}", f"a:{act}")]:
+                            ek = (u, v)
+                            if ek not in edges:
+                                edges[ek] = {"from": u, "to": v, "count": 0, "is_threat": is_threat}
+                            edges[ek]["count"] += 1
+                            edges[ek]["is_threat"] = edges[ek]["is_threat"] or is_threat
+
+                        if cid != "NONE":
+                            if cid not in chains_map:
+                                l34 = json.loads(r["layer3_4_json"] or "{}")
+                                chains_map[cid] = {
+                                    "chain_id": cid, "vgw_id": vgw, "source_id": src_id,
+                                    "stages": l34.get("chain_stages") or [verd],
+                                    "event_count": 0, "max_risk": risk, "min_trust": trust,
+                                    "latest_action": act, "last_ts": r["timestamp_utc"],
+                                }
+                            ch = chains_map[cid]
+                            ch["event_count"] += 1
+                            ch["max_risk"] = round(max(ch["max_risk"], risk), 3)
+                            ch["min_trust"] = round(min(ch["min_trust"], trust), 3)
+
+                    payload = {
+                        "chains": list(chains_map.values())[:30],
+                        "graph": {"nodes": list(nodes.values())[:32], "edges": list(edges.values())[:60]},
+                    }
+                    self._send(200, json.dumps(payload).encode("utf-8"), "application/json")
                 elif path == "/api/summary":
                     self._send(200, json.dumps(store.get_summary()).encode("utf-8"), "application/json")
                 else:
