@@ -749,8 +749,21 @@ CHAINS_PAGE = """<!DOCTYPE html>
   .stat-box { background: var(--input-bg); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
   .stat-lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
   .stat-val { font-size: 22px; font-weight: 700; color: var(--heading); margin-top: 4px; }
-  .graph-wrap { width: 100%; overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--input-bg); padding: 10px; }
+  .graph-wrap { position: relative; width: 100%; overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--input-bg); padding: 10px; }
   svg { width: 100%; min-width: 780px; height: 390px; display: block; }
+  .g-node { cursor: pointer; transition: filter 0.15s ease; }
+  .g-node:hover { filter: brightness(1.22) drop-shadow(0 0 8px rgba(56,189,248,0.45)); }
+  .graph-tooltip {
+    display: none; position: absolute; z-index: 30; pointer-events: none;
+    min-width: 220px; max-width: 290px; padding: 10px 12px; border-radius: 10px;
+    background: rgba(15, 23, 42, 0.94); color: #f8fafc;
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.40);
+    backdrop-filter: blur(12px); font-size: 12px; line-height: 1.45;
+  }
+  .gt-title { font-weight: 700; font-size: 13px; color: #38bdf8; margin-bottom: 4px; }
+  .gt-row { color: #cbd5e1; }
+  .gt-row b { color: #f8fafc; }
   .stage-pill { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; margin: 2px 4px 2px 0; background: rgba(239,68,68,0.18); color: #fca5a5; border: 1px solid rgba(239,68,68,0.38); }
   [data-theme="light"] .stage-pill { color: #991b1b; }
   .stage-arrow { color: var(--muted); font-weight: 700; margin-right: 4px; }
@@ -787,7 +800,8 @@ CHAINS_PAGE = """<!DOCTYPE html>
       <h2>Live Causal Event Graph (vGW Zone &rarr; Source Device &rarr; Attack Stage &rarr; Policy Action)</h2>
       <span style="font-size:12px;color:var(--muted);" id="last-refresh">Updating...</span>
     </div>
-    <div class="graph-wrap">
+    <div class="graph-wrap" id="graph-wrap">
+      <div id="graph-tooltip" class="graph-tooltip"></div>
       <svg id="event-svg" viewBox="0 0 980 390"></svg>
     </div>
   </section>
@@ -867,16 +881,48 @@ function drawGraph(graph) {
     html += `<path d="M ${a.x+58} ${a.y} C ${mx} ${a.y}, ${mx} ${b.y}, ${b.x-58} ${b.y}" fill="none" stroke="${stroke}" stroke-width="${w}" />`;
   });
 
+  window._graphNodeMap = pos;
   Object.values(pos).forEach(n => {
     const fill = colorMap[n.kind] || '#64748b';
     const label = (n.label || '').slice(0, 20);
+    const nid = n.id.replace(/'/g, "\\'");
     html += `
-      <g transform="translate(${n.x},${n.y})">
+      <g class="g-node" transform="translate(${n.x},${n.y})"
+         onmouseenter="showNodeTip(event, '${nid}')"
+         onmousemove="moveNodeTip(event)"
+         onmouseleave="hideNodeTip()">
         <rect x="-62" y="-15" width="124" height="30" rx="8" fill="rgba(15,23,42,0.85)" stroke="${fill}" stroke-width="1.6" />
         <text x="0" y="4" text-anchor="middle" fill="#f8fafc" font-size="11" font-weight="600">${label}</text>
       </g>`;
   });
   svg.innerHTML = html;
+}
+
+function showNodeTip(ev, id) {
+  const n = (window._graphNodeMap || {})[id];
+  if (!n) return;
+  const tip = document.getElementById('graph-tooltip');
+  const info = n.info || {};
+  const rows = Object.entries(info).map(([k, v]) => `<div class="gt-row">${k}: <b>${v}</b></div>`).join('');
+  tip.innerHTML = `<div class="gt-title">${n.label}</div>${rows}`;
+  tip.style.display = 'block';
+  moveNodeTip(ev);
+}
+
+function moveNodeTip(ev) {
+  const wrap = document.getElementById('graph-wrap');
+  const tip = document.getElementById('graph-tooltip');
+  const rect = wrap.getBoundingClientRect();
+  let left = ev.clientX - rect.left + 14;
+  let top = ev.clientY - rect.top + 14;
+  if (left + 250 > rect.width) left = Math.max(8, ev.clientX - rect.left - 240);
+  if (top + 120 > rect.height) top = Math.max(8, ev.clientY - rect.top - 110);
+  tip.style.left = left + 'px';
+  tip.style.top = top + 'px';
+}
+
+function hideNodeTip() {
+  document.getElementById('graph-tooltip').style.display = 'none';
 }
 
 async function loadChains() {
@@ -1097,11 +1143,54 @@ def make_handler(db_path: str):
                             latest_conf = round(conf, 4)
                         is_threat = verd not in ("NORMAL", "")
 
-                        nodes[f"v:{vgw}"] = {"id": f"v:{vgw}", "label": vgw, "col": 0, "kind": "vgw"}
-                        nodes[f"s:{src_id}"] = {"id": f"s:{src_id}", "label": src_id, "col": 1, "kind": "source"}
+                        vgw_roles = {
+                            "vGW-1": "Field Wi-Fi Sensors (ESP32/Arduino)",
+                            "vGW-2": "Edge Compute / Vision / OPC-UA",
+                            "vGW-3": "Core Broker / Infra / Digital Twin",
+                        }
+                        vn = nodes.setdefault(f"v:{vgw}", {
+                            "id": f"v:{vgw}", "label": vgw, "col": 0, "kind": "vgw",
+                            "_sources": set(), "_events": 0, "_threats": 0,
+                            "info": {"Zone Role": vgw_roles.get(vgw, "Virtual Gateway"), "Sources": 0, "Events": 0, "Threats": 0}
+                        })
+                        vn["_sources"].add(src_id)
+                        vn["_events"] += 1
+                        if is_threat:
+                            vn["_threats"] += 1
+                        vn["info"]["Sources"] = len(vn["_sources"])
+                        vn["info"]["Events"] = vn["_events"]
+                        vn["info"]["Threats"] = vn["_threats"]
+
+                        sn = nodes.setdefault(f"s:{src_id}", {
+                            "id": f"s:{src_id}", "label": src_id, "col": 1, "kind": "source",
+                            "_events": 0, "_threats": 0,
+                            "info": {"Gateway": vgw, "Latest Verdict": verd, "Trust": round(trust, 2), "Threat Score": round(risk, 2), "Events": 0}
+                        })
+                        sn["_events"] += 1
+                        if is_threat:
+                            sn["_threats"] += 1
+                        sn["info"]["Events"] = sn["_events"]
+
                         v_kind = "verdict_normal" if verd == "NORMAL" else ("verdict_fault" if "FAULT" in verd else "verdict_attack")
-                        nodes[f"d:{verd}"] = {"id": f"d:{verd}", "label": verd, "col": 2, "kind": v_kind}
-                        nodes[f"a:{act}"] = {"id": f"a:{act}", "label": act, "col": 3, "kind": "action"}
+                        dn = nodes.setdefault(f"d:{verd}", {
+                            "id": f"d:{verd}", "label": verd, "col": 2, "kind": v_kind,
+                            "_events": 0, "_max_risk": 0.0, "_max_conf": 0.0,
+                            "info": {"Category": "Normal" if not is_threat else ("Fault" if "FAULT" in verd else "Attack"), "Occurrences": 0, "Max Threat": 0.0, "Max Conf": 0.0}
+                        })
+                        dn["_events"] += 1
+                        dn["_max_risk"] = max(dn["_max_risk"], risk)
+                        dn["_max_conf"] = max(dn["_max_conf"], conf)
+                        dn["info"]["Occurrences"] = dn["_events"]
+                        dn["info"]["Max Threat"] = round(dn["_max_risk"], 2)
+                        dn["info"]["Max Conf"] = round(dn["_max_conf"], 2)
+
+                        an = nodes.setdefault(f"a:{act}", {
+                            "id": f"a:{act}", "label": act, "col": 3, "kind": "action",
+                            "_events": 0,
+                            "info": {"Action": act, "Triggered": 0}
+                        })
+                        an["_events"] += 1
+                        an["info"]["Triggered"] = an["_events"]
 
                         for u, v in [(f"v:{vgw}", f"s:{src_id}"), (f"s:{src_id}", f"d:{verd}"), (f"d:{verd}", f"a:{act}")]:
                             ek = (u, v)
@@ -1131,7 +1220,10 @@ def make_handler(db_path: str):
                         "latest_threat_score": latest_threat,
                         "latest_confidence": latest_conf,
                         "chains": list(chains_map.values())[:30],
-                        "graph": {"nodes": list(nodes.values())[:32], "edges": list(edges.values())[:60]},
+                        "graph": {
+                            "nodes": [{k: v for k, v in n.items() if not k.startswith("_")} for n in list(nodes.values())[:32]],
+                            "edges": list(edges.values())[:60],
+                        },
                     }
                     self._send(200, json.dumps(payload).encode("utf-8"), "application/json")
                 elif path == "/api/summary":
