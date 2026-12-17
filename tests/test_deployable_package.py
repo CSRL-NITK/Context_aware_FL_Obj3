@@ -187,3 +187,23 @@ def test_external_opa_client_and_fallback():
         assert out["policy_check"] == "PASSED_OPA_CUSTOM_RULE"
     finally:
         srv.shutdown()
+
+
+def test_llm_explainer_and_fallback():
+    from src.audit.llm_explainer import LLMExplainer
+    exp = LLMExplainer(provider="off")
+    out = exp.explain_event({
+        "window_id": "test_fdi_01", "source_id": "water_star", "vgw_id": "vGW-1",
+        "fused_verdict": "CRITICAL_FDI", "fused_risk": 0.98, "trust_score": 0.25,
+        "autonomy_level": "L2", "decision_action": "BLOCK", "recommended_action": "SDN_DROP_BLOCK",
+        "layer1": {"val_ph": 2.1, "val_tds": 350.0, "pkt_rate": 45.0},
+        "layer2": {
+            "engine_a": {"state": "CRITICAL_FDI", "triggered_rules": ["CRITICAL_FDI"]},
+            "engine_b": {"state": "NORMAL", "triggered_rules": []},
+            "engine_c": {"label": "FDI", "confidence": 0.97, "iso_outlier": False, "model": "hist_gradient_boosting.joblib+FL_MLP"},
+        },
+        "layer3_4": {"playbook_id": "PB-WATER-FDI-01", "playbook_steps": ["require_l2_approval", "drop_spoofed_telemetry_flow"], "policy_source": "OPA_EXTERNAL"},
+    })
+    assert out["explainer_source"] == "TEMPLATE_FALLBACK"
+    assert "CRITICAL_FDI" in out["explanation"]
+    assert "PB-WATER-FDI-01" in out["explanation"]

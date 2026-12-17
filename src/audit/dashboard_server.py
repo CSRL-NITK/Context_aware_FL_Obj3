@@ -22,6 +22,7 @@ if PROJECT_ROOT not in sys.path:
 
 from src.config import CONFIG
 from src.audit.audit_store import AuditStore, DEFAULT_DB
+from src.audit.llm_explainer import LLMExplainer
 
 STATIONS_FILE = os.path.join(PROJECT_ROOT, "data", "audit", "semantic_stations.json")
 PG_DSN = CONFIG.pg_dsn
@@ -320,8 +321,18 @@ HTML_PAGE = """<!DOCTYPE html>
           </select>
         </div>
         <input id="fb-note" type="text" placeholder="Analyst observation or action note..." />
-        <button class="btn" type="submit">Submit Feedback</button>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <button class="btn" type="submit">Submit Feedback</button>
+          <button class="btn" type="button" style="background:linear-gradient(135deg,#6366f1,#0284c7);" onclick="explainSelected()">Explain with LLM</button>
+        </div>
       </form>
+      <div id="llm-box" style="display:none;margin-bottom:14px;padding:12px 14px;border-radius:10px;border:1px solid var(--border);background:var(--input-bg);font-size:12.5px;line-height:1.45;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+          <strong style="color:var(--heading);">AI Security Explainer</strong>
+          <span id="llm-src" style="font-size:11px;color:var(--muted);"></span>
+        </div>
+        <div id="llm-text"></div>
+      </div>
       <table>
         <thead><tr><th>Window</th><th>System</th><th>Analyst Label</th><th>Note</th></tr></thead>
         <tbody id="fb-table"></tbody>
@@ -452,6 +463,26 @@ async function loadAll() {
   document.getElementById('fb-table').innerHTML = fb.map(r => `
     <tr><td>${r.window_id}</td><td>${r.system_verdict}</td><td><b>${r.analyst_label}</b></td><td>${r.note || '-'}</td></tr>
   `).join('');
+}
+
+async function explainSelected() {
+  const raw = document.getElementById('fb-window').value || '';
+  const wid = raw.split('|')[0];
+  if (!wid || wid === 'NONE') return;
+  const box = document.getElementById('llm-box');
+  const txt = document.getElementById('llm-text');
+  const src = document.getElementById('llm-src');
+  box.style.display = 'block';
+  src.textContent = 'Analyzing...';
+  txt.textContent = 'Generating explanation for ' + wid + '...';
+  try {
+    const res = await (await fetch('/api/explain?window_id=' + encodeURIComponent(wid))).json();
+    src.textContent = res.explainer_source || 'LLM';
+    txt.textContent = res.explanation || res.error || 'No explanation available.';
+  } catch (e) {
+    src.textContent = 'Error';
+    txt.textContent = 'Failed to fetch explanation.';
+  }
 }
 
 async function submitFeedback(ev) {
@@ -632,6 +663,7 @@ def _classify_app_state(row) -> str:
 
 def make_handler(db_path: str):
     store = AuditStore(db_path=db_path)
+    explainer = LLMExplainer()
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
@@ -734,6 +766,32 @@ def make_handler(db_path: str):
                 elif path == "/api/feedback":
                     rows = conn.execute("SELECT window_id, system_verdict, analyst_label, note, timestamp_utc FROM analyst_feedback ORDER BY id DESC LIMIT 15").fetchall()
                     self._send(200, json.dumps([dict(r) for r in rows]).encode("utf-8"), "application/json")
+                elif path == "/api/explain":
+                    from urllib.parse import parse_qs
+                    _, _, qs_raw = self.path.partition("?")
+                    wid = (parse_qs(qs_raw).get("window_id") or [""])[0]
+                    row = conn.execute(
+                        "SELECT * FROM security_events WHERE window_id=? ORDER BY id DESC LIMIT 1",
+                        (wid,),
+                    ).fetchone() if wid else conn.execute("SELECT * FROM security_events ORDER BY id DESC LIMIT 1").fetchone()
+                    if not row:
+                        self._send(404, b'{"error":"window not found"}', "application/json")
+                    else:
+                        ev = {
+                            "window_id": row["window_id"],
+                            "source_id": row["source_id"],
+                            "vgw_id": row["vgw_id"],
+                            "fused_verdict": row["fused_verdict"],
+                            "fused_risk": row["fused_risk"],
+                            "trust_score": row["trust_score"],
+                            "autonomy_level": row["autonomy_level"],
+                            "decision_action": row["decision_action"],
+                            "recommended_action": row["recommended_action"],
+                            "layer1": json.loads(row["layer1_json"] or "{}"),
+                            "layer2": json.loads(row["layer2_json"] or "{}"),
+                            "layer3_4": json.loads(row["layer3_4_json"] or "{}"),
+                        }
+                        self._send(200, json.dumps(explainer.explain_event(ev)).encode("utf-8"), "application/json")
                 elif path == "/api/summary":
                     self._send(200, json.dumps(store.get_summary()).encode("utf-8"), "application/json")
                 else:

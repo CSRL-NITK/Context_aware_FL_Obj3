@@ -103,6 +103,11 @@ class Obj3Config:
     opa_url: str = os.environ.get("OPA_URL", "")
     playbook_dir: str = os.environ.get("PLAYBOOK_DIR", os.path.join(PROJECT_ROOT, "playbooks"))
     playbook_url: str = os.environ.get("PLAYBOOK_URL", "")
+    # Layer 6 LLM Security Explainer (Ollama / OpenAI / Gemini / Fallback)
+    llm_provider: str = os.environ.get("LLM_PROVIDER", "ollama").lower()
+    llm_api_url: str = os.environ.get("LLM_API_URL", "http://127.0.0.1:11434")
+    llm_model: str = os.environ.get("LLM_MODEL", "qwen2.5:1.5b")
+    llm_api_key: str = os.environ.get("LLM_API_KEY", "")
     # Optional Grafana
     grafana_url: str = os.environ.get("GRAFANA_URL", "http://127.0.0.1:3005")
     grafana_user: str = os.environ.get("GRAFANA_USER", "admin")
