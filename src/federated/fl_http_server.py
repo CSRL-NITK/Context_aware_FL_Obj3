@@ -129,7 +129,7 @@ class FLCoordinator:
                 self.model.load_state_dict(avg_state)
                 acc, f1 = self.evaluate_global()
                 clients_list = sorted(self.round_updates.keys())
-                algo = f"FedProx(mu={self.mu})+TopK({int(self.topk*100)}%)"
+                algo = "FedAvg" if (self.mu == 0.0 and self.topk >= 0.999) else f"FedProx(mu={self.mu})+TopK({int(self.topk*100)}%)"
                 self.audit.log_fl_round(
                     self.current_round, clients_list, total_samples, acc, f1,
                     algorithm=algo, mu=self.mu, topk_ratio=self.topk,
@@ -293,7 +293,7 @@ def main():
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--clients", type=int, default=3)
-    parser.add_argument("--rounds", type=int, default=3)
+    parser.add_argument("--rounds", type=int, default=15)
     parser.add_argument("--mu", type=float, default=0.05)
     parser.add_argument("--topk", type=float, default=0.25)
     parser.add_argument("--dataset", default=os.path.join(PROJECT_ROOT, "data", "processed", "master_dataset_v5.csv"))

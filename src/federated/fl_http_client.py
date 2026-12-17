@@ -51,7 +51,7 @@ def main():
     parser.add_argument("--data-npz", default="")
     parser.add_argument("--vgw-id", default=None)
     parser.add_argument("--epochs", type=int, default=6)
-    parser.add_argument("--rounds", type=int, default=12)
+    parser.add_argument("--rounds", type=int, default=15)
     parser.add_argument("--lr", type=float, default=0.006)
     args = parser.parse_args()
 
@@ -136,7 +136,7 @@ def main():
 
             sparse_deltas[k] = {"idx": top_idx.tolist(), "val": np.round(top_val, 6).tolist()}
             bytes_dense += n_total * 4
-            bytes_sparse += k_keep * 8  # int32 index + float32 value
+            bytes_sparse += (n_total * 4) if topk >= 0.999 else (k_keep * 8)  # dense vs int32+float32
 
         resp = http_post(f"{args.server}/submit_update", {
             "client_id": args.client_id,
