@@ -94,7 +94,7 @@ HTML_PAGE = """<!DOCTYPE html>
     --card-attack-bg: linear-gradient(135deg, rgba(239,68,68,0.44) 0%, rgba(185,28,28,0.26) 50%, rgba(153,27,27,0.45) 100%);
     --card-fault-bg: linear-gradient(135deg, rgba(245,158,11,0.42) 0%, rgba(217,119,6,0.25) 50%, rgba(180,83,9,0.42) 100%);
     --card-abstain-bg: linear-gradient(135deg, rgba(100,116,139,0.38) 0%, rgba(71,85,105,0.24) 50%, rgba(51,65,85,0.40) 100%);
-    --input-bg: rgba(15, 23, 42, 0.65); --heading: #f8fafc;
+    --input-bg: rgba(15, 23, 42, 0.65); --thead-bg: linear-gradient(135deg, rgba(2, 6, 23, 0.88), rgba(15, 23, 42, 0.82)); --heading: #f8fafc;
     --text: #e2e8f0; --muted: #cbd5e1;
     --normal: #10b981; --fault: #f59e0b; --attack: #ef4444; --abstain: #64748b;
     --badge-normal-text: #6ee7b7; --badge-fault-text: #fde68a;
@@ -112,7 +112,7 @@ HTML_PAGE = """<!DOCTYPE html>
     --card-attack-bg: linear-gradient(135deg, rgba(252,165,165,0.68) 0%, rgba(254,202,202,0.50) 50%, rgba(248,113,113,0.58) 100%);
     --card-fault-bg: linear-gradient(135deg, rgba(253,224,71,0.66) 0%, rgba(254,240,138,0.48) 50%, rgba(251,191,36,0.58) 100%);
     --card-abstain-bg: linear-gradient(135deg, rgba(203,213,225,0.64) 0%, rgba(226,232,240,0.48) 50%, rgba(148,163,184,0.52) 100%);
-    --input-bg: rgba(255, 255, 255, 0.72); --heading: #0f172a;
+    --input-bg: rgba(255, 255, 255, 0.72); --thead-bg: linear-gradient(135deg, rgba(148, 163, 184, 0.42), rgba(203, 213, 225, 0.48)); --heading: #0f172a;
     --text: #0f172a; --muted: #334155;
     --normal: #059669; --fault: #d97706; --attack: #dc2626; --abstain: #64748b;
     --badge-normal-text: #065f46; --badge-fault-text: #92400e;
@@ -337,7 +337,7 @@ HTML_PAGE = """<!DOCTYPE html>
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   }
   table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-  thead tr { background: rgba(56, 189, 248, 0.08); }
+  thead tr { background: var(--thead-bg); }
   th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: left; }
   tbody tr:last-child td { border-bottom: none; }
   tbody tr:hover { background: rgba(56, 189, 248, 0.06); }
@@ -726,14 +726,14 @@ CHAINS_PAGE = """<!DOCTYPE html>
     --panel: linear-gradient(135deg, rgba(30,64,175,0.34) 0%, rgba(15,23,42,0.58) 100%);
     --border: rgba(255, 255, 255, 0.10);
     --glass-shadow: 0 10px 30px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.07);
-    --heading: #f8fafc; --text: #e2e8f0; --muted: #94a3b8; --input-bg: rgba(15,23,42,0.68);
+    --heading: #f8fafc; --text: #e2e8f0; --muted: #94a3b8; --input-bg: rgba(15,23,42,0.68); --thead-bg: linear-gradient(135deg, rgba(2, 6, 23, 0.90), rgba(15, 23, 42, 0.84));
   }
   [data-theme="light"] {
     --bg: linear-gradient(135deg, #bae6fd 0%, #a7f3d0 50%, #99f6e4 100%);
     --panel: linear-gradient(135deg, rgba(255,255,255,0.64) 0%, rgba(219,234,254,0.54) 100%);
     --border: rgba(255, 255, 255, 0.30);
     --glass-shadow: 0 10px 28px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.32);
-    --heading: #0f172a; --text: #0f172a; --muted: #475569; --input-bg: rgba(255,255,255,0.75);
+    --heading: #0f172a; --text: #0f172a; --muted: #475569; --input-bg: rgba(255,255,255,0.75); --thead-bg: linear-gradient(135deg, rgba(148, 163, 184, 0.42), rgba(203, 213, 225, 0.48));
   }
   * { box-sizing: border-box; }
   body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 24px; min-height: 100vh; }
@@ -756,7 +756,7 @@ CHAINS_PAGE = """<!DOCTYPE html>
   .stage-arrow { color: var(--muted); font-weight: 700; margin-right: 4px; }
   .table-box { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--input-bg); }
   table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-  thead tr { background: rgba(56, 189, 248, 0.08); }
+  thead tr { background: var(--thead-bg); }
   th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
   tbody tr:last-child td { border-bottom: none; }
   tbody tr:hover { background: rgba(56, 189, 248, 0.06); }
