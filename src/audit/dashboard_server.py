@@ -327,9 +327,21 @@ HTML_PAGE = """<!DOCTYPE html>
   }
   select option { background: #0f172a; color: #f8fafc; }
   [data-theme="light"] select option { background: #ffffff; color: #0f172a; }
-  table { width: 100%; border-collapse: collapse; font-size: 12px; }
-  th, td { padding: 7px 8px; border-bottom: 1px solid var(--border); text-align: left; }
-  th { color: var(--muted); font-weight: 600; }
+  .table-box {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    background: var(--input-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  thead tr { background: rgba(56, 189, 248, 0.08); }
+  th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: left; }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: rgba(56, 189, 248, 0.06); }
+  th { color: var(--muted); font-weight: 600; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.4px; }
 </style>
 </head>
 <body>
@@ -387,10 +399,12 @@ HTML_PAGE = """<!DOCTYPE html>
         </div>
         <div id="llm-text" style="color:var(--text);"></div>
       </div>
-      <table>
-        <thead><tr><th>Window</th><th>System</th><th>Analyst Label</th><th>Note</th></tr></thead>
-        <tbody id="fb-table"></tbody>
-      </table>
+      <div class="table-box">
+        <table>
+          <thead><tr><th>Window</th><th>System</th><th>Analyst Label</th><th>Note</th></tr></thead>
+          <tbody id="fb-table"></tbody>
+        </table>
+      </div>
     </section>
   </div>
 
@@ -740,9 +754,13 @@ CHAINS_PAGE = """<!DOCTYPE html>
   .stage-pill { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; margin: 2px 4px 2px 0; background: rgba(239,68,68,0.18); color: #fca5a5; border: 1px solid rgba(239,68,68,0.38); }
   [data-theme="light"] .stage-pill { color: #991b1b; }
   .stage-arrow { color: var(--muted); font-weight: 700; margin-right: 4px; }
+  .table-box { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--input-bg); }
   table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-  th, td { padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
-  th { color: var(--muted); font-weight: 600; }
+  thead tr { background: rgba(56, 189, 248, 0.08); }
+  th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: rgba(56, 189, 248, 0.06); }
+  th { color: var(--muted); font-weight: 600; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.4px; }
 </style>
 </head>
 <body>
@@ -779,15 +797,17 @@ CHAINS_PAGE = """<!DOCTYPE html>
       <h2>Correlated Incident Chains (Layer 3 Multi-Stage Tracking)</h2>
       <span style="font-size:12px;color:var(--muted);">Ordered by latest activity</span>
     </div>
-    <table>
-      <thead>
-        <tr>
-          <th>Chain ID</th><th>vGW</th><th>Source</th><th>Stage Progression</th>
-          <th>Events</th><th>Threat Score</th><th>Confidence</th><th>Min Trust</th><th>Action</th><th>Last Seen (UTC)</th>
-        </tr>
-      </thead>
-      <tbody id="chains-tbody"></tbody>
-    </table>
+    <div class="table-box">
+      <table>
+        <thead>
+          <tr>
+            <th>Chain ID</th><th>vGW</th><th>Source</th><th>Stage Progression</th>
+            <th>Events</th><th>Threat Score</th><th>Confidence</th><th>Min Trust</th><th>Action</th><th>Last Seen (UTC)</th>
+          </tr>
+        </thead>
+        <tbody id="chains-tbody"></tbody>
+      </table>
+    </div>
   </section>
 
 <script>
