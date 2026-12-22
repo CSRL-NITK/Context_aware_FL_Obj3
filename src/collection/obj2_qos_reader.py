@@ -19,8 +19,10 @@ DEFAULT_EVENTS_LOG = os.environ.get("OBJ2_EVENTS_LOG", "/home/cse-dept/objective
 DEFAULT_STATES_LOG = os.environ.get("OBJ2_STATES_LOG", "/home/cse-dept/objective2_qos_phase1/logs/delivery_state_updates.jsonl")
 
 
+# [Function] _parse_ts: handles parse ts
 def _parse_ts(ts_str: str) -> float:
     """Converts an Objective 2 ISO/space timestamp string into a UTC epoch float."""
+    # Check: if not ts_str
     if not ts_str:
         return 0.0
     try:
@@ -29,8 +31,10 @@ def _parse_ts(ts_str: str) -> float:
         return 0.0
 
 
+# [Class] Obj2QoSReader: defines component state and methods
 class Obj2QoSReader:
     """Reads real-time packet rate, byte rate, IAT, and protocol shares from Objective 2 QoS SQLite DB."""
+    # [Function] __init__: handles init  
     def __init__(
         self,
         events_log: str = DEFAULT_EVENTS_LOG,
@@ -49,13 +53,16 @@ class Obj2QoSReader:
         self.last_state_ts_epoch: float = 0.0
         self.last_state_ts_str: str = ""
 
+    # [Function] _read_new_lines: handles read new lines
     def _read_new_lines(self, path: str):
         """Execute Obj2QoSReader._read_new_lines (path) — handles read new lines. Internal helper / entry point."""
+        # Check: if not os.path.exists(path)
         if not os.path.exists(path):
             return []
         st = os.stat(path)
         ino = st.st_ino
         size = st.st_size
+        # Check: if path not in self.offsets or self.inodes.get(path) != ino or size < self.off...
         if path not in self.offsets or self.inodes.get(path) != ino or size < self.offsets[path]:
             start = max(0, size - self.bootstrap_tail_bytes)
             self.offsets[path] = start
@@ -64,15 +71,18 @@ class Obj2QoSReader:
         lines = []
         with open(path, "r", encoding="utf-8", errors="replace") as f:
             f.seek(self.offsets[path])
+            # Check: if self.offsets[path] > 0
             if self.offsets[path] > 0:
                 f.readline()  # align to next complete line boundary
             for line in f:
                 s = line.strip()
+                # Check: if s
                 if s:
                     lines.append(s)
             self.offsets[path] = f.tell()
         return lines
 
+    # [Function] poll_metrics: handles poll metrics
     def poll_metrics(self, freshness_sec: int = 300) -> Dict[str, Any]:
         """Execute Obj2QoSReader.poll_metrics (freshness_sec) — handles poll metrics. Called by: live_detector_daemon.py."""
         now = time.time()
@@ -94,13 +104,17 @@ class Obj2QoSReader:
                 proto = (meta.get("transport") or "UNKNOWN").upper()
                 proto_counts[proto] += 1
                 dr = meta.get("delivery_result", {})
+                # Check: if dr
                 if dr:
                     attempts += 1
+                    # Check: if not dr.get('success', True)
                     if not dr.get("success", True):
                         failures += 1
+                    # Check: if dr.get('latency_ms') is not None
                     if dr.get("latency_ms") is not None:
                         latencies.append(float(dr["latency_ms"]))
                 ts_ep = _parse_ts(d.get("timestamp", ""))
+                # Check: if ts_ep > self.last_state_ts_epoch
                 if ts_ep > self.last_state_ts_epoch:
                     self.last_state_ts_epoch = ts_ep
                     self.last_state_ts_str = d.get("timestamp", "")
@@ -113,6 +127,7 @@ class Obj2QoSReader:
                 rec = json.loads(line)
                 ts_str = rec.get("recorded_at", "")
                 ts_ep = _parse_ts(ts_str)
+                # Check: if ts_ep > self.last_state_ts_epoch
                 if ts_ep > self.last_state_ts_epoch:
                     self.last_state_ts_epoch = ts_ep
                     self.last_state_ts_str = ts_str
@@ -121,17 +136,21 @@ class Obj2QoSReader:
                 ms = state.get("message_state", {})
                 dom = ms.get("domain", "unknown")
                 domain_stats[dom]["count"] += 1
+                # Check: if ts_ep > domain_stats[dom]['last_ts']
                 if ts_ep > domain_stats[dom]["last_ts"]:
                     domain_stats[dom]["last_ts"] = ts_ep
+                # Check: if ms.get('payload_size_bytes') is not None
                 if ms.get("payload_size_bytes") is not None:
                     payload_sizes.append(float(ms["payload_size_bytes"]))
 
                 ds = state.get("delivery_state", {})
+                # Check: if ds.get('latency_ms') is not None
                 if ds.get("latency_ms") is not None:
                     latencies.append(float(ds["latency_ms"]))
                     domain_stats[dom]["latencies"].append(float(ds["latency_ms"]))
 
                 fs = state.get("failure_state", {})
+                # Check: if int(fs.get('consecutive_failures', 0)) > 0 or float(fs.get('failure_rate', ...
                 if int(fs.get("consecutive_failures", 0)) > 0 or float(fs.get("failure_rate", 0.0)) > 0.0:
                     failures += 1
                     domain_stats[dom]["failures"] += 1
@@ -139,6 +158,7 @@ class Obj2QoSReader:
                 ns = state.get("network_state", {})
                 ifaces = ns.get("interfaces", {}).get("interfaces", [])
                 for iface in ifaces:
+                    # Check: if iface.get('name') == 'eno1'
                     if iface.get("name") == "eno1":
                         eno1_rx_pkts = int(iface.get("rx_packets_total", 0))
                         eno1_rx_bytes = int(iface.get("rx_bytes_total", 0))
@@ -149,10 +169,12 @@ class Obj2QoSReader:
         # Compute eno1 rate deltas if available
         pkt_rate = 0.0
         byte_rate = 0.0
+        # Check: if eno1_rx_pkts is not None and self.prev_eno1_rx_pkts is not None and (self.p...
         if eno1_rx_pkts is not None and self.prev_eno1_rx_pkts is not None and self.prev_poll_ts is not None:
             dt = max(0.5, now - self.prev_poll_ts)
             pkt_rate = max(0.0, (eno1_rx_pkts - self.prev_eno1_rx_pkts) / dt)
             byte_rate = max(0.0, (eno1_rx_bytes - self.prev_eno1_rx_bytes) / dt)
+        # Check: if eno1_rx_pkts is not None
         if eno1_rx_pkts is not None:
             self.prev_eno1_rx_pkts = eno1_rx_pkts
             self.prev_eno1_rx_bytes = eno1_rx_bytes

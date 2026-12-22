@@ -18,6 +18,7 @@ MITM_DIR = os.path.join(PROJECT_ROOT, "datasets", "ciciot2023_mitm")
 PROC_DIR = os.path.join(PROJECT_ROOT, "data", "processed")
 
 
+# [Function] main: handles main
 def main():
     """Ingests CICIoT2023 ARP/MITM flows into the unified Objective 3 feature schema."""
     rng = np.random.default_rng(777)
@@ -42,5 +43,6 @@ def main():
     print(df_v5["label"].value_counts().sort_index())
 
 
+# Check: if __name__ == '__main__'
 if __name__ == "__main__":
     main()

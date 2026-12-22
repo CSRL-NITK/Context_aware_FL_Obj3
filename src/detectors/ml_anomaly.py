@@ -49,11 +49,13 @@ CLASS_NAMES = {
 }
 
 
+# [Function] get_feature_columns: handles get feature columns
 def get_feature_columns(df: pd.DataFrame):
     """Extracts the numeric feature columns used for model training and inference."""
     return [c for c in df.columns if c not in NON_FEATURE_COLS and pd.api.types.is_numeric_dtype(df[c])]
 
 
+# [Function] compute_fpr: handles compute fpr
 def compute_fpr(y_true_bin, y_pred_bin) -> float:
     """Computes False Positive Rate (FP / (FP + TN)) for binary anomaly detection."""
     tn = int(np.sum((y_true_bin == 0) & (y_pred_bin == 0)))
@@ -61,6 +63,7 @@ def compute_fpr(y_true_bin, y_pred_bin) -> float:
     return float(fp / max(1, fp + tn))
 
 
+# [Function] predict_hybrid: handles predict hybrid
 def predict_hybrid(X_scaled, iso_forest, clf, conf_threshold: float = 0.80):
     """Two-stage inference: supervised classifier for high-confidence classes, Isolation Forest for zero-day outliers."""
     """2-Stage Hierarchical Hybrid prediction with UNKNOWN_ZERO_DAY fallback."""
@@ -74,8 +77,10 @@ def predict_hybrid(X_scaled, iso_forest, clf, conf_threshold: float = 0.80):
         pred_cls = int(classes[max_idx])
         is_iso_anom = (iso_raw[i] == -1)
 
+        # Check: if is_iso_anom and max_prob < conf_threshold
         if is_iso_anom and max_prob < conf_threshold:
             outputs.append("UNKNOWN_ZERO_DAY")
+        # Else-if: if pred_cls == 0 and is_iso_anom and (max_prob < 0.9)
         elif pred_cls == 0 and is_iso_anom and max_prob < 0.90:
             outputs.append("UNKNOWN_ZERO_DAY")
         else:
@@ -83,6 +88,7 @@ def predict_hybrid(X_scaled, iso_forest, clf, conf_threshold: float = 0.80):
     return outputs
 
 
+# [Function] train_and_evaluate: handles train and evaluate
 def train_and_evaluate(dataset_path: str, model_dir: str):
     """Trains StandardScaler, IsolationForest, RandomForest, and HistGradientBoosting on master_dataset_v5.csv."""
     os.makedirs(model_dir, exist_ok=True)
@@ -197,6 +203,7 @@ def train_and_evaluate(dataset_path: str, model_dir: str):
     return metrics
 
 
+# [Function] main: handles main
 def main():
     """CLI entry point for detectors/ml_anomaly.py. Called by: audit/dashboard_server.py, detectors/predict_session.py, detectors/process_rules.py, eval_agent_ablation.py."""
     parser = argparse.ArgumentParser(description="Engine C v2: 2-Stage Hybrid ML Anomaly Detectors")
@@ -214,5 +221,6 @@ def main():
     train_and_evaluate(args.dataset, args.model_dir)
 
 
+# Check: if __name__ == '__main__'
 if __name__ == "__main__":
     main()

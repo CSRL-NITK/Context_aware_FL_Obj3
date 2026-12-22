@@ -10,14 +10,18 @@ import os
 from typing import List, Dict, Any
 
 
+# [Class] PcapParser: defines component state and methods
 class PcapParser:
     """Parses captured PCAP files via Scapy/dpkt into UnifiedEvent records."""
+    # [Function] __init__: handles init  
     def __init__(self, pcap_path: str):
         """Initialize PcapParser state, configuration, and runtime dependencies. Called by: federated/fl_http_client.py, federated/fl_http_server.py, federated/fl_model.py."""
         self.pcap_path = pcap_path
 
+    # [Function] parse_packets: handles parse packets
     def parse_packets(self) -> List[Dict[str, Any]]:
         """Extracts frame, epoch time, endpoints, protocol, length, ARP, and DNS fields."""
+        # Check: if not os.path.exists(self.pcap_path)
         if not os.path.exists(self.pcap_path):
             raise FileNotFoundError(f"PCAP file not found: {self.pcap_path}")
 
@@ -53,6 +57,7 @@ class PcapParser:
         ] + fields
 
         res = subprocess.run(cmd, capture_output=True, text=True)
+        # Check: if res.returncode != 0
         if res.returncode != 0:
             raise RuntimeError(f"tshark parsing failed: {res.stderr}")
 
@@ -66,18 +71,25 @@ class PcapParser:
             dns_qry = (row.get("dns.qry.name") or "").strip()
             dns_id = (row.get("dns.id") or "").strip()
 
+            # Check: if arp_opcode or 'ARP' in raw_proto
             if arp_opcode or "ARP" in raw_proto:
                 norm_proto = "ARP"
+            # Else-if: if dns_qry or dns_id or '53' in (src_port, dst_port) or ('DNS' in raw_proto)
             elif dns_qry or dns_id or "53" in (src_port, dst_port) or "DNS" in raw_proto:
                 norm_proto = "DNS"
+            # Else-if: if '1883' in (src_port, dst_port) or 'MQTT' in raw_proto
             elif "1883" in (src_port, dst_port) or "MQTT" in raw_proto:
                 norm_proto = "MQTT"
+            # Else-if: if any((p in (src_port, dst_port) for p in ('8000', '8081', '8090'))) or 'HTTP...
             elif any(p in (src_port, dst_port) for p in ("8000", "8081", "8090")) or "HTTP" in raw_proto:
                 norm_proto = "HTTP"
+            # Else-if: if '5683' in (src_port, dst_port) or 'COAP' in raw_proto
             elif "5683" in (src_port, dst_port) or "COAP" in raw_proto:
                 norm_proto = "CoAP"
+            # Else-if: if 'TCP' in raw_proto
             elif "TCP" in raw_proto:
                 norm_proto = "TCP"
+            # Else-if: if 'UDP' in raw_proto
             elif "UDP" in raw_proto:
                 norm_proto = "UDP"
             else:

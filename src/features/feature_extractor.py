@@ -18,8 +18,10 @@ PH_MIN, PH_MAX = 6.5, 8.5
 TDS_MIN, TDS_MAX = 100.0, 1200.0
 
 
+# [Class] FeatureExtractor: defines component state and methods
 class FeatureExtractor:
     """Computes the 19 cyber-physical, protocol, and L2 ARP/DNS features per 1s window."""
+    # [Function] __init__: handles init  
     def __init__(self, run_id: str, data_dir: str, label: int = 0):
         """Initialize FeatureExtractor state, configuration, and runtime dependencies. Called by: federated/fl_http_client.py, federated/fl_http_server.py, federated/fl_model.py."""
         self.run_id = run_id
@@ -27,13 +29,16 @@ class FeatureExtractor:
         self.proc_dir = os.path.join(data_dir, "processed")
         self.label = int(label)
 
+    # [Function] extract_features: handles extract features
     def extract_features(self) -> pd.DataFrame:
         """Execute FeatureExtractor.extract_features — handles extract features. Called by: run_features.py."""
         windows_file = os.path.join(self.proc_dir, f"aligned_windows_{self.run_id}.csv")
         events_file = os.path.join(self.proc_dir, f"unified_events_{self.run_id}.jsonl")
 
+        # Check: if not os.path.exists(windows_file)
         if not os.path.exists(windows_file):
             raise FileNotFoundError(f"Aligned windows file not found: {windows_file}")
+        # Check: if not os.path.exists(events_file)
         if not os.path.exists(events_file):
             raise FileNotFoundError(f"Unified events file not found: {events_file}")
 
@@ -60,6 +65,7 @@ class FeatureExtractor:
             byte_rate = float(row["total_bytes"]) / duration
             avg_pkt_size = float(row["avg_packet_size"])
 
+            # Check: if len(w_pkts) > 1
             if len(w_pkts) > 1:
                 pkt_times = sorted([p["timestamp_utc"] for p in w_pkts])
                 iats = np.diff(pkt_times)

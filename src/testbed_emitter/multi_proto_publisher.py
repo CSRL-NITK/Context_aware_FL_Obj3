@@ -20,6 +20,7 @@ CONFIG_PATH = os.path.join(os.path.dirname(__file__), "..", "..", "configs", "te
 # --- Lightweight HTTP Mock Server for Port 8000 ---
 class TelemetryHTTPHandler(BaseHTTPRequestHandler):
     """TelemetryHTTPHandler component in testbed_emitter/multi_proto_publisher.py. Internal helper / entry point."""
+    # [Function] do_POST: handles do POST
     def do_POST(self):
         """Handle HTTP POST requests and dispatch JSON payloads. Internal helper / entry point."""
         content_len = int(self.headers.get("Content-Length", 0))
@@ -29,11 +30,13 @@ class TelemetryHTTPHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b'{"status": "ACK", "received": true}')
 
+    # [Function] log_message: handles log message
     def log_message(self, format, *args):
         # Silent HTTP server logging to avoid terminal clutter
         """Suppress default BaseHTTPRequestHandler stderr request logging. Internal helper / entry point."""
         pass
 
+# [Function] run_http_server: handles run http server
 def run_http_server(host: str, port: int, stop_event: threading.Event):
     """Execute run_http_server (host, port, stop_event) — handles run http server. Internal helper / entry point."""
     server = HTTPServer((host, port), TelemetryHTTPHandler)
@@ -45,6 +48,7 @@ def run_http_server(host: str, port: int, stop_event: threading.Event):
 # --- Multi-Protocol Traffic Generator ---
 class MultiProtocolPublisher:
     """Publishes simulated water sensor telemetry over MQTT, HTTP, and CoAP."""
+    # [Function] __init__: handles init  
     def __init__(self, config_file: str = CONFIG_PATH):
         """Initialize MultiProtocolPublisher state, configuration, and runtime dependencies. Called by: federated/fl_http_client.py, federated/fl_http_server.py, federated/fl_model.py."""
         with open(config_file, "r") as f:
@@ -65,6 +69,7 @@ class MultiProtocolPublisher:
             print(f"[EMITTER WARNING] MQTT connection failed: {e}")
             self.mqtt_connected = False
 
+    # [Function] emit_coap_packet: handles emit coap packet
     def emit_coap_packet(self, payload: dict):
         """Constructs and sends a synthetic CoAP Confirmable POST header over UDP."""
         coap_cfg = self.cfg["protocols"]["coap"]
@@ -79,13 +84,16 @@ class MultiProtocolPublisher:
 
         self.udp_sock.sendto(packet, (coap_cfg["host"], coap_cfg["port"]))
 
+    # [Function] emit_mqtt_packet: handles emit mqtt packet
     def emit_mqtt_packet(self, payload: dict):
         """Execute MultiProtocolPublisher.emit_mqtt_packet (payload) — handles emit mqtt packet. Internal helper / entry point."""
+        # Check: if not self.mqtt_connected
         if not self.mqtt_connected:
             return
         topic = f"{self.cfg['protocols']['mqtt']['base_topic']}/{payload['stage']}/{payload['device_id']}"
         self.mqtt_client.publish(topic, json.dumps(payload), qos=1)
 
+    # [Function] emit_http_packet: handles emit http packet
     def emit_http_packet(self, payload: dict):
         """Execute MultiProtocolPublisher.emit_http_packet (payload) — handles emit http packet. Internal helper / entry point."""
         http_cfg = self.cfg["protocols"]["http"]
@@ -95,6 +103,7 @@ class MultiProtocolPublisher:
         except Exception:
             pass
 
+    # [Function] run_loop: handles run loop
     def run_loop(self, interval_sec: float = 1.0):
         """Execute MultiProtocolPublisher.run_loop (interval_sec) — handles run loop. Internal helper / entry point."""
         print(f"[EMITTER] Starting multi-protocol emission across {len(self.sensors)} sensors...")
@@ -113,25 +122,31 @@ class MultiProtocolPublisher:
                 for sensor in self.sensors:
                     reading = sensor.sample_reading()
                     proto = reading["protocol"]
+                    # Check: if proto == 'MQTT'
                     if proto == "MQTT":
                         self.emit_mqtt_packet(reading)
+                    # Else-if: if proto == 'CoAP'
                     elif proto == "CoAP":
                         self.emit_coap_packet(reading)
+                    # Else-if: if proto == 'HTTP'
                     elif proto == "HTTP":
                         self.emit_http_packet(reading)
                 time.sleep(interval_sec)
         finally:
             self.stop()
 
+    # [Function] stop: handles stop
     def stop(self):
         """Signal the background worker/listener to stop cleanly. Called by: collection/orchestrator.py."""
         self.stop_event.set()
+        # Check: if self.mqtt_connected
         if self.mqtt_connected:
             self.mqtt_client.loop_stop()
             self.mqtt_client.disconnect()
         self.udp_sock.close()
         print("[EMITTER] Stopped.")
 
+# Check: if __name__ == '__main__'
 if __name__ == "__main__":
     pub = MultiProtocolPublisher()
     try:

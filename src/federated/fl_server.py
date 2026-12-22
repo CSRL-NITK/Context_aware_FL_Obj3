@@ -24,6 +24,7 @@ from src.federated.fl_model import WaterAnomalyMLP
 from src.federated.fl_client import EdgeStationClient
 
 
+# [Function] fedavg: handles fedavg
 def fedavg(updates: List[Tuple[Dict[str, torch.Tensor], int]]) -> Dict[str, torch.Tensor]:
     """Execute fedavg (updates) — handles fedavg. Internal helper / entry point."""
     total_samples = sum(n for _, n in updates)
@@ -35,6 +36,7 @@ def fedavg(updates: List[Tuple[Dict[str, torch.Tensor], int]]) -> Dict[str, torc
     return avg_weights
 
 
+# [Function] run_federated_simulation: handles run federated simulation
 def run_federated_simulation(dataset_path: str, num_clients: int = 3, rounds: int = 10, local_epochs: int = 5):
     """Execute run_federated_simulation (dataset_path, num_clients, rounds, local_epochs) — handles run federated simulation. Internal helper / entry point."""
     torch.manual_seed(42)
@@ -111,6 +113,7 @@ def run_federated_simulation(dataset_path: str, num_clients: int = 3, rounds: in
     return history
 
 
+# Check: if __name__ == '__main__'
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Phase 9 Federated Learning Simulation")
     parser.add_argument(

@@ -10,10 +10,12 @@ import pandas as pd
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
 
+# [Function] assemble: handles assemble
 def assemble():
     """Combines aligned lab captures and external benchmark datasets into master_dataset_v5.csv."""
     proc_dir = os.path.join(PROJECT_ROOT, "data", "processed")
     feature_files = sorted(glob.glob(os.path.join(proc_dir, "feature_matrix_*.csv")))
+    # Check: if not feature_files
     if not feature_files:
         raise FileNotFoundError(f"No feature_matrix_*.csv found in {proc_dir}")
 
@@ -33,5 +35,6 @@ def assemble():
     return master_df
 
 
+# Check: if __name__ == '__main__'
 if __name__ == "__main__":
     assemble()

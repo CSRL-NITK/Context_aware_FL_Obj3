@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS obj3_dashboard_users (
 """
 
 
+# [Function] _hash_password: handles hash password
 def _hash_password(password: str) -> str:
     """Execute _hash_password (password) — handles hash password. Internal helper / entry point."""
     salt = os.urandom(16).hex()
@@ -62,9 +63,11 @@ def _hash_password(password: str) -> str:
     return f"pbkdf2_sha256${salt}${dk}"
 
 
+# [Function] bootstrap_database: handles bootstrap database
 def bootstrap_database(force_admin: bool = False) -> Dict[str, Any]:
     """Ensures SQLite/PostgreSQL schema exists and at least one admin user is seeded."""
     os.makedirs(os.path.dirname(CONFIG.sqlite_path), exist_ok=True)
+    # Check: if CONFIG.db_type != 'postgres'
     if CONFIG.db_type != "postgres":
         return {"db_type": "sqlite", "status": "OK", "sqlite_path": CONFIG.sqlite_path}
 
@@ -77,11 +80,13 @@ def bootstrap_database(force_admin: bool = False) -> Dict[str, Any]:
                 "to_regclass('public.obj3_fl_rounds'), "
                 "to_regclass('public.obj3_dashboard_users');"
             )
+            # Check: if any((x is None for x in cur.fetchone()))
             if any(x is None for x in cur.fetchone()):
                 cur.execute(PG_SCHEMA_SQL)
             cur.execute("SELECT COUNT(*) FROM obj3_dashboard_users;")
             cnt = cur.fetchone()[0]
             seeded = False
+            # Check: if cnt == 0 or force_admin
             if cnt == 0 or force_admin:
                 cur.execute(
                     """INSERT INTO obj3_dashboard_users (user_id, password_hash)
@@ -93,14 +98,17 @@ def bootstrap_database(force_admin: bool = False) -> Dict[str, Any]:
     return {"db_type": "postgres", "status": "OK", "admin_seeded": seeded, "admin_user": CONFIG.admin_user}
 
 
+# [Function] verify_or_bootstrap_models: handles verify or bootstrap models
 def verify_or_bootstrap_models() -> Dict[str, Any]:
     """Verifies required ML models in CONFIG.model_dir; auto-trains from dataset if missing."""
     os.makedirs(CONFIG.model_dir, exist_ok=True)
     missing: List[str] = [m for m in REQUIRED_MODELS if not os.path.exists(os.path.join(CONFIG.model_dir, m))]
+    # Check: if not missing
     if not missing:
         return {"model_dir": CONFIG.model_dir, "status": "READY", "missing": []}
 
     dataset = os.path.join(CONFIG.project_root, "data", "processed", "master_dataset_v5.csv")
+    # Check: if CONFIG.auto_bootstrap_models and os.path.exists(dataset)
     if CONFIG.auto_bootstrap_models and os.path.exists(dataset):
         from src.detectors.ml_anomaly import train_and_evaluate
         train_and_evaluate(dataset, CONFIG.model_dir)
@@ -110,6 +118,7 @@ def verify_or_bootstrap_models() -> Dict[str, Any]:
     return {"model_dir": CONFIG.model_dir, "status": "MISSING_MODELS", "missing": missing}
 
 
+# Check: if __name__ == '__main__'
 if __name__ == "__main__":
     print("DB:", bootstrap_database())
     print("Models:", verify_or_bootstrap_models())

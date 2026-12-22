@@ -20,6 +20,7 @@ from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_sc
 from sklearn.model_selection import train_test_split
 
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+# Check: if PROJECT_ROOT not in sys.path
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
@@ -36,13 +37,16 @@ OUT_JSON = os.path.join(MODELS_DIR, "agent_ablation_results.json")
 #   other labels -> CYBER_ATTACK (1)
 def true_category(lbl: int) -> str:
     """Execute true_category (lbl) — handles true category. Internal helper / entry point."""
+    # Check: if lbl == 0
     if lbl == 0:
         return "NORMAL"
+    # Check: if lbl == 6
     if lbl == 6:
         return "FAULT"
     return "ATTACK"
 
 
+# [Function] build_eval_set: handles build eval set
 def build_eval_set(sample_n: int = 2200, seed: int = 42):
     """Execute build_eval_set (sample_n, seed) — handles build eval set. Internal helper / entry point."""
     df = pd.read_csv(DATASET_PATH)
@@ -82,6 +86,7 @@ def build_eval_set(sample_n: int = 2200, seed: int = 42):
     return records
 
 
+# [Function] run_ablation_config: handles run ablation config
 def run_ablation_config(pipe: Layer2Pipeline, records, *, use_a=True, use_b=True, use_c=True, use_l3=True):
     """Execute run_ablation_config (pipe, records) — handles run ablation config. Internal helper / entry point."""
     pipe.engine_a.reset_history()
@@ -96,18 +101,24 @@ def run_ablation_config(pipe: Layer2Pipeline, records, *, use_a=True, use_b=True
     t_start = time.perf_counter()
     for item in records:
         res = pipe.evaluate_window(item["row"], source_id="192.168.0.30", protocol="MQTT", payload_sample=item["payload"])
+        # Check: if not use_a
         if not use_a:
             res["engine_a"] = {"state": "NORMAL", "is_anomaly": False, "is_fault": False, "triggered_rules": []}
+        # Check: if not use_b
         if not use_b:
             res["engine_b"] = {"state": "NORMAL", "is_anomaly": False, "severity": 0.0, "triggered_rules": [], "multihash": {"is_match": False}}
+        # Check: if not use_c
         if not use_c:
             res["engine_c"] = {"label": "NORMAL", "confidence": 0.0, "iso_outlier": False, "is_anomaly": False, "model": "disabled"}
 
+        # Check: if use_l3
         if use_l3:
             fused = fusion.fuse(res)
             verdict = fused["fused_verdict"]
+            # Check: if verdict == 'MAINTENANCE_FAULT'
             if verdict == "MAINTENANCE_FAULT":
                 pred_3 = "FAULT"
+            # Else-if: if verdict in ('NORMAL', 'SUSPICIOUS_LOW_CONF')
             elif verdict in ("NORMAL", "SUSPICIOUS_LOW_CONF"):
                 pred_3 = "NORMAL"
             else:
@@ -115,6 +126,7 @@ def run_ablation_config(pipe: Layer2Pipeline, records, *, use_a=True, use_b=True
         else:
             # Without Layer 3 Fusion: raw single-engine OR trigger (no fault-vs-cyber disambiguation)
             ea, eb, ec = res["engine_a"], res["engine_b"], res["engine_c"]
+            # Check: if ea.get('is_anomaly') or ea.get('is_fault') or eb.get('is_anomaly') or ec.ge...
             if ea.get("is_anomaly") or ea.get("is_fault") or eb.get("is_anomaly") or ec.get("is_anomaly"):
                 pred_3 = "ATTACK"
             else:
@@ -125,8 +137,10 @@ def run_ablation_config(pipe: Layer2Pipeline, records, *, use_a=True, use_b=True
         y_pred_3.append(pred_3)
         y_true_bin.append(1 if tc == "ATTACK" else 0)
         y_pred_bin.append(1 if pred_3 == "ATTACK" else 0)
+        # Check: if tc == 'FAULT'
         if tc == "FAULT":
             fault_total += 1
+            # Check: if pred_3 == 'FAULT'
             if pred_3 == "FAULT":
                 fault_correct += 1
 
@@ -155,6 +169,7 @@ def run_ablation_config(pipe: Layer2Pipeline, records, *, use_a=True, use_b=True
     }
 
 
+# [Function] main: handles main
 def main():
     """CLI entry point for eval_agent_ablation.py. Called by: audit/dashboard_server.py, detectors/ml_anomaly.py, detectors/predict_session.py, detectors/process_rules.py."""
     pipe = Layer2Pipeline(models_dir=MODELS_DIR, use_hgb=True)
@@ -184,5 +199,6 @@ def main():
     print("Saved agent ablation ->", OUT_JSON)
 
 
+# Check: if __name__ == '__main__'
 if __name__ == "__main__":
     main()

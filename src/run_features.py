@@ -14,18 +14,22 @@ sys.path.insert(0, PROJECT_ROOT)
 from src.features.feature_extractor import FeatureExtractor
 
 
+# [Function] run_features_pipeline: handles run features pipeline
 def run_features_pipeline(session_id: str = None, label: int = 0):
     """CLI runner that extracts the 19-feature cyber-physical matrix from aligned windows."""
     proc_dir = os.path.join(PROJECT_ROOT, "data", "processed")
 
+    # Check: if session_id
     if session_id:
         run_id = session_id
         latest_window_file = os.path.join(proc_dir, f"aligned_windows_{run_id}.csv")
+        # Check: if not os.path.exists(latest_window_file)
         if not os.path.exists(latest_window_file):
             print(f"[ERROR] Aligned windows file not found: {latest_window_file}")
             return
     else:
         window_files = glob.glob(os.path.join(proc_dir, "aligned_windows_*.csv"))
+        # Check: if not window_files
         if not window_files:
             print("[ERROR] No aligned_windows_*.csv found in data/processed! Run time alignment first.")
             return
@@ -52,6 +56,7 @@ def run_features_pipeline(session_id: str = None, label: int = 0):
     print("-" * 80 + "\n")
 
 
+# Check: if __name__ == '__main__'
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Objective 3 Feature Matrix Runner")
     parser.add_argument("--session", type=str, default=None, help="Specific collection session ID")

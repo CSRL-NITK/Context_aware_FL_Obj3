@@ -32,17 +32,23 @@ DEVICE_TO_VGW: Dict[str, str] = {
 }
 
 
+# [Class] VirtualGatewayRouter: defines component state and methods
 class VirtualGatewayRouter:
     """Assigns each device IP, station ID, or protocol to its logical Virtual Gateway (vGW-1/2/3)."""
+    # [Function] assign_vgw: handles assign vgw
     def assign_vgw(self, source_id: str = "", protocol: str = "") -> str:
         """Looks up exact device/IP match first, then falls back to keyword and protocol heuristics."""
         key = (source_id or "").strip().lower()
+        # Check: if key in DEVICE_TO_VGW
         if key in DEVICE_TO_VGW:
             return DEVICE_TO_VGW[key]
+        # Check: if any((tok in key for tok in ('ph_sensor', 'tds_sensor', 'arduino', 'esp32', ...
         if any(tok in key for tok in ("ph_sensor", "tds_sensor", "arduino", "esp32", "wiz_")):
             return "vGW-1"
+        # Check: if any((tok in key for tok in ('hydro', 'vision', 'opcua', 'om2m')))
         if any(tok in key for tok in ("hydro", "vision", "opcua", "om2m")):
             return "vGW-2"
+        # Check: if protocol.upper() == 'COAP'
         if protocol.upper() == "COAP":
             return "vGW-1"
         return "vGW-3"

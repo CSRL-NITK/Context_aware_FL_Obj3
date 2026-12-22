@@ -26,24 +26,29 @@ import torch.nn as nn
 from torch.utils.data import DataLoader, TensorDataset
 
 
+# [Function] _flatten_deltas: handles flatten deltas
 def _flatten_deltas(delta_sd: Dict[str, torch.Tensor]) -> torch.Tensor:
     """Execute _flatten_deltas (delta_sd) — handles flatten deltas. Internal helper / entry point."""
     return torch.cat([v.detach().reshape(-1) for v in delta_sd.values()])
 
 
+# [Function] cosine_alignment: handles cosine alignment
 def cosine_alignment(a: Optional[Dict[str, torch.Tensor]], b: Optional[Dict[str, torch.Tensor]]) -> float:
     """Returns cosine similarity in [-1, 1] between two state-dict delta dicts."""
+    # Check: if not a or not b
     if not a or not b:
         return 0.0
     va = _flatten_deltas(a)
     vb = _flatten_deltas(b)
     na = float(torch.norm(va).item())
     nb = float(torch.norm(vb).item())
+    # Check: if na < 1e-12 or nb < 1e-12
     if na < 1e-12 or nb < 1e-12:
         return 0.0
     return float(torch.dot(va, vb).item() / (na * nb))
 
 
+# [Function] compute_adaptive_mu: handles compute adaptive mu
 def compute_adaptive_mu(
     local_delta_prev: Optional[Dict[str, torch.Tensor]],
     global_delta_prev: Optional[Dict[str, torch.Tensor]],
@@ -54,12 +59,14 @@ def compute_adaptive_mu(
       - cosine == 1.0 (IID / aligned) -> mu == 0.0 (FedAvg speed)
       - cosine <= 0.0 (non-IID / divergent) -> mu == mu_max (FedProx stability)
     """
+    # Check: if local_delta_prev is None or global_delta_prev is None
     if local_delta_prev is None or global_delta_prev is None:
         return 0.5 * mu_max
     cos_sim = cosine_alignment(local_delta_prev, global_delta_prev)
     return float(mu_max * (1.0 - max(0.0, min(1.0, cos_sim))))
 
 
+# [Function] compress_ef_topk_fp16: handles compress ef topk fp16
 def compress_ef_topk_fp16(
     delta_sd: Dict[str, torch.Tensor],
     residual_sd: Optional[Dict[str, torch.Tensor]],
@@ -90,18 +97,22 @@ def compress_ef_topk_fp16(
         numel = d_f.numel()
         bytes_dense += numel * 4  # float32 dense
 
+        # Check: if use_trust_gated_ef
         if use_trust_gated_ef:
+            # Check: if trust_score < trust_gate or residual_sd is None or k not in residual_sd
             if trust_score < trust_gate or residual_sd is None or k not in residual_sd:
                 comp = d_f
             else:
                 comp = d_f + trust_score * residual_sd[k].detach().float()
         else:
+            # Check: if residual_sd is None or k not in residual_sd
             if residual_sd is None or k not in residual_sd:
                 comp = d_f
             else:
                 comp = d_f + residual_sd[k].detach().float()
 
         flat = comp.reshape(-1)
+        # Check: if topk_ratio >= 1.0
         if topk_ratio >= 1.0:
             idx = np.arange(numel, dtype=np.uint16 if numel < 65535 else np.uint32)
             vals_t = flat
@@ -111,6 +122,7 @@ def compress_ef_topk_fp16(
             idx = top_idx.cpu().numpy().astype(np.uint16 if numel < 65535 else np.uint32)
             vals_t = flat[top_idx]
 
+        # Check: if use_fp16
         if use_fp16:
             vals_np = vals_t.cpu().numpy().astype(np.float16)
             vals_deq = torch.from_numpy(vals_np.astype(np.float32))
@@ -136,6 +148,7 @@ def compress_ef_topk_fp16(
     return payload, new_residual, bytes_dense, bytes_compressed
 
 
+# [Function] decompress_payload: handles decompress payload
 def decompress_payload(
     payload: Dict[str, Dict[str, np.ndarray]],
     template_sd: Dict[str, torch.Tensor],
@@ -152,9 +165,11 @@ def decompress_payload(
     return out
 
 
+# [Class] FedTAPSClient: defines component state and methods
 class FedTAPSClient:
     """Lightweight stateful edge client (only 1 residual dict, stateless-safe on reboot)."""
 
+    # [Function] __init__: handles init  
     def __init__(self, client_id: str, X: np.ndarray, y: np.ndarray, trust_score: float = 1.0):
         """Initialize FedTAPSClient state, configuration, and runtime dependencies. Called by: federated/fl_http_client.py, federated/fl_http_server.py, federated/fl_model.py."""
         self.client_id = client_id
@@ -166,11 +181,13 @@ class FedTAPSClient:
         self.last_delta: Optional[Dict[str, torch.Tensor]] = None
         self.last_mu: float = 0.0
 
+    # [Function] reset_state: handles reset state
     def reset_state(self):
         """Safe recovery after gateway restart/dropout."""
         self.residual_sd = None
         self.last_delta = None
 
+    # [Function] local_train: handles local train
     def local_train(
         self,
         model: nn.Module,
@@ -202,6 +219,7 @@ class FedTAPSClient:
 
         # Optional label-flipping poisoning simulation
         y_local = self.y
+        # Check: if poison_mode == 'label_flip'
         if poison_mode == "label_flip":
             num_cls = int(model.net[-1].out_features)
             y_local = (num_cls - 1 - self.y) % num_cls
@@ -220,6 +238,7 @@ class FedTAPSClient:
                 xb, yb = X_t[idx], y_t[idx]
                 opt.zero_grad()
                 loss = criterion(model(xb), yb)
+                # Check: if mu > 0.0
                 if mu > 0.0:
                     prox = 0.0
                     for name, param in model.named_parameters():
@@ -231,11 +250,13 @@ class FedTAPSClient:
         delta_sd: Dict[str, torch.Tensor] = {}
         for k, v in model.state_dict().items():
             d = (v.detach().float() - global_sd[k].detach().float())
+            # Check: if poison_mode == 'gaussian_noise'
             if poison_mode == "gaussian_noise":
                 scale = max(float(torch.std(d).item()), 0.05) * 6.0
                 g_rng = rng if rng is not None else np.random.default_rng()
                 noise = torch.from_numpy(g_rng.normal(0.0, scale, size=d.shape).astype(np.float32))
                 d = d + noise
+            # Else-if: if poison_mode == 'sign_flip'
             elif poison_mode == "sign_flip":
                 d = -4.0 * d
             delta_sd[k] = d
@@ -264,6 +285,7 @@ class FedTAPSClient:
         }
 
 
+# [Function] fedtaps_aggregate: handles fedtaps aggregate
 def fedtaps_aggregate(
     global_sd: Dict[str, torch.Tensor],
     updates: List[Dict[str, object]],
@@ -280,12 +302,14 @@ def fedtaps_aggregate(
     for u in updates:
         n_i = float(u["num_samples"])
         t_i = float(u["trust_score"]) if use_trust else 1.0
+        # Check: if use_trust and t_i < trust_gate
         if use_trust and t_i < trust_gate:
             weights.append(0.0)
         else:
             weights.append(n_i * (max(0.0, t_i) ** trust_gamma))
 
     total_w = sum(weights)
+    # Check: if total_w <= 1e-12
     if total_w <= 1e-12:
         # Fallback: pick highest-trust update only
         best_idx = int(np.argmax([float(u["trust_score"]) for u in updates]))
@@ -299,6 +323,7 @@ def fedtaps_aggregate(
     for k in global_sd.keys():
         acc = torch.zeros_like(global_sd[k], dtype=torch.float32)
         for w, d in zip(weights, deltas):
+            # Check: if w > 0.0
             if w > 0.0:
                 acc = acc + (w / total_w) * d[k]
         avg_delta[k] = acc

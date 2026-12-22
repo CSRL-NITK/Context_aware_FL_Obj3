@@ -15,22 +15,26 @@ sys.path.insert(0, PROJECT_ROOT)
 from src.preprocessing.time_aligner import TimeAligner
 
 
+# [Function] run_alignment_pipeline: handles run alignment pipeline
 def run_alignment_pipeline(window_sec: float = 1.0, session_id: str = None):
     """CLI runner that aligns raw PCAP/telemetry/logs for a session into 1s aligned JSONL windows."""
     raw_dir = os.path.join(PROJECT_ROOT, "data", "raw")
     proc_dir = os.path.join(PROJECT_ROOT, "data", "processed")
     os.makedirs(proc_dir, exist_ok=True)
 
+    # Check: if session_id
     if session_id:
         run_id = session_id
         latest_pcap = os.path.join(raw_dir, "pcap", f"traffic_{run_id}.pcap")
         latest_telem = os.path.join(raw_dir, "telemetry", f"telemetry_{run_id}.jsonl")
+        # Check: if not os.path.exists(latest_pcap) or not os.path.exists(latest_telem)
         if not os.path.exists(latest_pcap) or not os.path.exists(latest_telem):
             print(f"[ERROR] Missing raw data for session {run_id}: {latest_pcap} / {latest_telem}")
             return
     else:
         pcap_files = glob.glob(os.path.join(raw_dir, "pcap", "*.pcap"))
         telem_files = glob.glob(os.path.join(raw_dir, "telemetry", "*.jsonl"))
+        # Check: if not pcap_files or not telem_files
         if not pcap_files or not telem_files:
             print("[ERROR] Missing raw data in data/raw/pcap or data/raw/telemetry!")
             return
@@ -80,6 +84,7 @@ def run_alignment_pipeline(window_sec: float = 1.0, session_id: str = None):
     print("-" * 80 + "\n")
 
 
+# Check: if __name__ == '__main__'
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Objective 3 Time Aligner")
     parser.add_argument("--window", type=float, default=1.0, help="Sliding window size in seconds (default: 1.0)")

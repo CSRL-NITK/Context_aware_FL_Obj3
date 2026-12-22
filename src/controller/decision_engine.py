@@ -15,8 +15,10 @@ from .trust_manager import TrustManager
 from .playbook_resolver import OPAClient, PlaybookResolver
 
 
+# [Class] DecisionEngine: defines component state and methods
 class DecisionEngine:
     """Policy Decision Point (PDP): uses external OPA + dynamic Playbooks with built-in fallback."""
+    # [Function] __init__: handles init  
     def __init__(self, opa_url: str = None, playbook_dir: str = None, playbook_url: str = None):
         """Initialize DecisionEngine state, configuration, and runtime dependencies. Called by: federated/fl_http_client.py, federated/fl_http_server.py, federated/fl_model.py."""
         self.fusion = AlertFusionEngine()
@@ -27,6 +29,7 @@ class DecisionEngine:
             playbook_url if playbook_url is not None else CONFIG.playbook_url,
         )
 
+    # [Function] decide: handles decide
     def decide(self, l2_event: Dict[str, Any], domain: str = "generic", protocol: str = "MQTT") -> Dict[str, Any]:
         """Runs Layer 3 fusion + Layer 4a trust update and assigns autonomy level & action."""
         # Layer 3: Correlate Engine A, Engine B, and Engine C into a single verdict and risk score
@@ -48,6 +51,7 @@ class DecisionEngine:
             "trust_score": trust_score,
             "agreeing_agents": agreeing,
         })
+        # Check: if opa_res
         if opa_res:
             action = opa_res["decision_action"]
             autonomy = opa_res["autonomy_level"]
@@ -62,21 +66,25 @@ class DecisionEngine:
                 autonomy = "L1"
                 policy_check = "PASSED_FAULT_NO_DROP"
                 rec_action = "MAINTENANCE_TICKET"
+            # Else-if: if trust_score < 0.3 or (risk >= 0.9 and agreeing >= 2)
             elif trust_score < 0.30 or (risk >= 0.90 and agreeing >= 2):
                 action = "BLOCK"
                 autonomy = "L2"
                 policy_check = "PASSED_L2_APPROVAL_GATE"
                 rec_action = "SDN_DROP_BLOCK"
+            # Else-if: if trust_score < 0.55
             elif trust_score < 0.55:
                 action = "ISOLATE"
                 autonomy = "L2"
                 policy_check = "PASSED_L2_APPROVAL_GATE"
                 rec_action = "SDN_QUARANTINE_ISOLATE"
+            # Else-if: if trust_score < 0.8
             elif trust_score < 0.80:
                 action = "THROTTLE"
                 autonomy = "L1"
                 policy_check = "PASSED_L1_AUTO_ENFORCE"
                 rec_action = "SDN_RATE_LIMIT"
+            # Else-if: if risk >= 0.3
             elif risk >= 0.30:
                 action = "LOG"
                 autonomy = "L0"
@@ -90,6 +98,7 @@ class DecisionEngine:
 
         # 2. Search External Playbooks for domain/protocol-specific recommended action
         pb_match = self.playbooks.resolve(verdict=verdict, risk=risk, domain=domain, protocol=protocol)
+        # Check: if pb_match and pb_match.get('recommended_action')
         if pb_match and pb_match.get("recommended_action"):
             rec_action = pb_match["recommended_action"]
 

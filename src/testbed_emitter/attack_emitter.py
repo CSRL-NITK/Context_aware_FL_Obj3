@@ -13,13 +13,16 @@ import random
 import paho.mqtt.client as mqtt
 
 
+# [Function] _make_client: handles make client
 def _make_client(client_id: str) -> mqtt.Client:
     """Execute _make_client (client_id) — handles make client. Internal helper / entry point."""
+    # Check: if hasattr(mqtt, 'CallbackAPIVersion')
     if hasattr(mqtt, "CallbackAPIVersion"):
         return mqtt.Client(client_id=client_id, callback_api_version=mqtt.CallbackAPIVersion.VERSION2)
     return mqtt.Client(client_id=client_id)
 
 
+# [Function] run_fdi_attack: handles run fdi attack
 def run_fdi_attack(broker_host="127.0.0.1", broker_port=1883, duration=60, attack_value=2.1):
     """Injects out-of-bounds pH/TDS values over MQTT to test Engine A FDI detection."""
     """Injects chemically invalid pH readings into the MQTT broker."""
@@ -50,6 +53,7 @@ def run_fdi_attack(broker_host="127.0.0.1", broker_port=1883, duration=60, attac
     print("[+] FDI Attack completed.")
 
 
+# [Function] run_dos_attack: handles run dos attack
 def run_dos_attack(broker_host="127.0.0.1", broker_port=1883, duration=60, rate_pkts_per_sec=500):
     """Generates high-rate MQTT traffic bursts to test Engine B volumetric DoS detection."""
     """Floods the MQTT broker with high-frequency packets."""
@@ -79,6 +83,7 @@ def run_dos_attack(broker_host="127.0.0.1", broker_port=1883, duration=60, rate_
     print(f"[+] DoS Attack completed. Sent {pkt_count} flood packets.")
 
 
+# Check: if __name__ == '__main__'
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Attack Emitter for Objective 3")
     parser.add_argument("--type", choices=["FDI", "DOS"], required=True, help="Attack scenario")
@@ -89,7 +94,9 @@ if __name__ == "__main__":
     parser.add_argument("--rate", type=int, default=500, help="DoS packet rate per second")
     args = parser.parse_args()
 
+    # Check: if args.type == 'FDI'
     if args.type == "FDI":
         run_fdi_attack(args.broker, args.port, args.duration, args.value)
+    # Else-if: if args.type == 'DOS'
     elif args.type == "DOS":
         run_dos_attack(args.broker, args.port, args.duration, args.rate)

@@ -28,6 +28,7 @@ PCAP_SOURCES = [
 ]
 
 
+# [Function] extract_pcap_windows: handles extract pcap windows
 def extract_pcap_windows(pcap_path: str, label: int, tag: str, max_packets: int = None, rng=None) -> pd.DataFrame:
     """Execute extract_pcap_windows (pcap_path, label, tag, max_packets, rng) — handles extract pcap windows. Called by: features/ingest_ciciot_mitm.py, features/ingest_edge_iiotset.py."""
     cmd = [
@@ -37,6 +38,7 @@ def extract_pcap_windows(pcap_path: str, label: int, tag: str, max_packets: int 
         "-e", "frame.len",
         "-e", "_ws.col.Protocol",
     ]
+    # Check: if max_packets
     if max_packets:
         cmd.extend(["-c", str(max_packets)])
 
@@ -44,6 +46,7 @@ def extract_pcap_windows(pcap_path: str, label: int, tag: str, max_packets: int 
     buckets = defaultdict(list)
     for line in res.stdout.splitlines():
         parts = line.split("\t")
+        # Check: if len(parts) < 3 or not parts[0]
         if len(parts) < 3 or not parts[0]:
             continue
         try:
@@ -55,6 +58,7 @@ def extract_pcap_windows(pcap_path: str, label: int, tag: str, max_packets: int 
         sec_bucket = int(ts)
         buckets[sec_bucket].append((ts, flen, proto))
 
+    # Check: if not buckets
     if not buckets:
         return pd.DataFrame()
 
@@ -67,6 +71,7 @@ def extract_pcap_windows(pcap_path: str, label: int, tag: str, max_packets: int 
         total_bytes = sum(p[1] for p in pkts)
         avg_pkt_size = total_bytes / max(1, pkt_count)
 
+        # Check: if pkt_count > 1
         if pkt_count > 1:
             times = [p[0] for p in pkts]
             iats = np.diff(times)
@@ -112,6 +117,7 @@ def extract_pcap_windows(pcap_path: str, label: int, tag: str, max_packets: int 
     return pd.DataFrame(rows)
 
 
+# [Function] generate_sensor_fault_windows: handles generate sensor fault windows
 def generate_sensor_fault_windows(n_rows: int = 180, rng=None) -> pd.DataFrame:
     """Generates stuck-at-zero, rail-max (14.0), and frozen sensor fault windows (label=5)."""
     rows = []
@@ -119,11 +125,13 @@ def generate_sensor_fault_windows(n_rows: int = 180, rng=None) -> pd.DataFrame:
     prev_tds = 420.0
     for i in range(n_rows):
         mode = i // 60
+        # Check: if mode == 0
         if mode == 0:
             # Stuck-at-zero (disconnected probe)
             curr_ph = 0.0
             curr_tds = 0.0
             missing = 0
+        # Else-if: if mode == 1
         elif mode == 1:
             # Rail-max (14.0 pH short)
             curr_ph = 14.0
@@ -167,12 +175,14 @@ def generate_sensor_fault_windows(n_rows: int = 180, rng=None) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+# [Function] main: handles main
 def main():
     """CLI entry point for features/ingest_mqttset.py. Called by: audit/dashboard_server.py, detectors/ml_anomaly.py, detectors/predict_session.py, detectors/process_rules.py."""
     rng = np.random.default_rng(42)
     dfs = []
 
     base_master = os.path.join(PROC_DIR, "master_dataset.csv")
+    # Check: if os.path.exists(base_master)
     if os.path.exists(base_master):
         df_base = pd.read_csv(base_master)
         dfs.append(df_base)
@@ -180,6 +190,7 @@ def main():
 
     for fname, label, tag, max_pkts in PCAP_SOURCES:
         fpath = os.path.join(MQTTSET_PCAP_DIR, fname)
+        # Check: if not os.path.exists(fpath)
         if not os.path.exists(fpath):
             print(f"[WARN] Missing {fpath}")
             continue
@@ -199,5 +210,6 @@ def main():
     print(merged["label"].value_counts().sort_index())
 
 
+# Check: if __name__ == '__main__'
 if __name__ == "__main__":
     main()

@@ -37,21 +37,26 @@ DOMAIN_CHANNEL_MAP = {
 }
 
 
+# [Function] map_domain_features: handles map domain features
 def map_domain_features(row: Dict[str, Any], domain: str = "water") -> Dict[str, Any]:
     """Maps domain-specific sensor channels into the 4 physical slots without altering water rows."""
     dom = (domain or "water").lower()
+    # Check: if dom == 'water' or ('val_ph' in row and 'val_tds' in row)
     if dom == "water" or ("val_ph" in row and "val_tds" in row):
         return row
     spec = DOMAIN_CHANNEL_MAP.get(dom)
+    # Check: if not spec
     if not spec:
         return row
     mapped = dict(row)
     c1_k, c1_mu, c1_sd = spec["ch1"]
     c2_k, c2_mu, c2_sd = spec["ch2"]
+    # Check: if c1_k in row
     if c1_k in row:
         z1 = (float(row[c1_k]) - c1_mu) / max(1e-6, c1_sd)
         mapped["val_ph"] = 7.0 + z1
         mapped["ph_delta"] = float(row.get(spec["d1"], 0.0)) / max(1e-6, c1_sd)
+    # Check: if c2_k in row
     if c2_k in row:
         z2 = (float(row[c2_k]) - c2_mu) / max(1e-6, c2_sd)
         mapped["val_tds"] = 350.0 + z2 * 150.0
@@ -59,8 +64,10 @@ def map_domain_features(row: Dict[str, Any], domain: str = "water") -> Dict[str,
     return mapped
 
 
+# [Class] Layer2Pipeline: defines component state and methods
 class Layer2Pipeline:
     """Layer2Pipeline component in detectors/layer2_pipeline.py. Called by: eval_agent_ablation.py, pipeline_runner.py."""
+    # [Function] __init__: handles init  
     def __init__(self, models_dir: str = DEFAULT_MODELS_DIR, use_hgb: bool = True):
         """Initialize Layer2Pipeline state, configuration, and runtime dependencies. Called by: federated/fl_http_client.py, federated/fl_http_server.py, federated/fl_model.py."""
         self.router = VirtualGatewayRouter()
@@ -79,6 +86,7 @@ class Layer2Pipeline:
         self._fl_mtime = 0.0
         self._load_or_reload_fl_model()
 
+    # [Function] _load_or_reload_fl_model: handles load or reload fl model
     def _load_or_reload_fl_model(self):
         """Hot-reload the latest FedTAPS / FL global MLP checkpoint if present or updated on disk. Called by: Layer2Pipeline.__init__, Layer2Pipeline.evaluate_window."""
         import torch
@@ -92,12 +100,15 @@ class Layer2Pipeline:
         chosen = None
         for cname in candidates:
             cp = os.path.join(self.models_dir, cname)
+            # Check: if os.path.exists(cp)
             if os.path.exists(cp):
                 chosen = cp
                 break
+        # Check: if not chosen
         if not chosen:
             return
         mtime = os.path.getmtime(chosen)
+        # Check: if self.fl_model is not None and chosen == self.fl_model_path and (mtime <= se...
         if self.fl_model is not None and chosen == self.fl_model_path and mtime <= self._fl_mtime:
             return
         sd = torch.load(chosen, map_location="cpu", weights_only=True)
@@ -110,6 +121,7 @@ class Layer2Pipeline:
         self.fl_model_path = chosen
         self._fl_mtime = mtime
 
+    # [Function] evaluate_window: handles evaluate window
     def evaluate_window(
         self,
         row: Dict[str, Any],
@@ -129,10 +141,12 @@ class Layer2Pipeline:
         res_b = self.engine_b.evaluate_row(row)
         mh_res = self.multihash.evaluate_payload(payload_sample)
         res_b["multihash"] = mh_res
+        # Check: if mh_res['is_match']
         if mh_res["is_match"]:
             res_b["triggered_rules"].append(f"MULTIHASH_{mh_res['matched_signature']}")
             res_b["is_anomaly"] = True
             res_b["severity"] = round(max(float(res_b["severity"]), float(mh_res["fused_similarity"]) * float(mh_res["hash_confidence"])), 4)
+            # Check: if res_b['state'] == 'NORMAL'
             if res_b["state"] == "NORMAL":
                 res_b["state"] = "PAYLOAD_SIGNATURE_MATCH"
 
@@ -144,14 +158,17 @@ class Layer2Pipeline:
         ml_label = labels[0]
         probs = self.clf.predict_proba(x_scaled)[0]
         model_label = self.clf_name
+        # Check: if self.fl_model is not None
         if self.fl_model is not None:
             import torch
             with torch.no_grad():
                 fl_logits = self.fl_model(torch.tensor(x_scaled, dtype=torch.float32))
                 fl_probs = torch.softmax(fl_logits, dim=1).numpy()[0]
+            # Check: if len(fl_probs) == len(probs)
             if len(fl_probs) == len(probs):
                 probs = 0.70 * probs + 0.30 * fl_probs
                 idx_best = int(np.argmax(probs))
+                # Check: if ml_label != 'UNKNOWN_ZERO_DAY' and idx_best < len(CLASS_NAMES)
                 if ml_label != "UNKNOWN_ZERO_DAY" and idx_best < len(CLASS_NAMES):
                     ml_label = CLASS_NAMES[idx_best]
             model_label = f"{self.clf_name}+FL_MLP"
@@ -175,6 +192,7 @@ class Layer2Pipeline:
             "engine_c": res_c,
         }
 
+    # [Function] evaluate_dataframe: handles evaluate dataframe
     def evaluate_dataframe(self, df: pd.DataFrame, source_id: str = "192.168.0.21", protocol: str = "MQTT") -> List[Dict[str, Any]]:
         """Execute Layer2Pipeline.evaluate_dataframe (df, source_id, protocol) — handles evaluate dataframe. Called by: detectors/predict_session.py, detectors/process_rules.py."""
         self.engine_a.reset_history()

@@ -11,9 +11,11 @@ from typing import Dict, Any, Optional
 from src.config import CONFIG
 
 
+# [Class] LLMExplainer: defines component state and methods
 class LLMExplainer:
     """Translates multi-layer Objective 3 telemetry + verdicts into clear operator explanations."""
 
+    # [Function] __init__: handles init  
     def __init__(
         self,
         provider: Optional[str] = None,
@@ -29,6 +31,7 @@ class LLMExplainer:
         self.api_key = api_key if api_key is not None else CONFIG.llm_api_key
         self.timeout_sec = timeout_sec
 
+    # [Function] _build_evidence: handles build evidence
     def _build_evidence(self, event: Dict[str, Any]) -> Dict[str, Any]:
         """Execute LLMExplainer._build_evidence (event) — handles build evidence. Internal helper / entry point."""
         l1 = event.get("layer1") or {}
@@ -58,6 +61,7 @@ class LLMExplainer:
             "engine_c": {"label": ec.get("label"), "confidence": ec.get("confidence"), "iso_outlier": ec.get("iso_outlier"), "model": ec.get("model")},
         }
 
+    # [Function] _template_explain: handles template explain
     def _template_explain(self, ev: Dict[str, Any]) -> str:
         """Execute LLMExplainer._template_explain (ev) — handles template explain. Internal helper / entry point."""
         verdict = ev["fused_verdict"]
@@ -66,15 +70,20 @@ class LLMExplainer:
         ea, eb, ec, mh = ev["engine_a"], ev["engine_b"], ev["engine_c"], ev["multihash"]
 
         reasons = []
+        # Check: if ea.get('rules')
         if ea.get("rules"):
             reasons.append(f"Engine A (Physics) flagged {', '.join(ea['rules'])} (pH={ea.get('ph')}, TDS={ea.get('tds')})")
+        # Check: if eb.get('rules')
         if eb.get("rules"):
             reasons.append(f"Engine B (Network) flagged {', '.join(eb['rules'])} (pkt/s={eb.get('pkt_rate')}, arp/s={eb.get('arp_rate')}, mac_mismatch={eb.get('mac_mismatch')})")
+        # Check: if mh.get('is_match')
         if mh.get("is_match"):
             reasons.append(f"Multi-Hash matched payload signature {mh.get('matched_signature')} (sim={mh.get('similarity')})")
+        # Check: if ec.get('label') not in (None, 'NORMAL')
         if ec.get("label") not in (None, "NORMAL"):
             reasons.append(f"Engine C ({ec.get('model')}) predicted {ec.get('label')} (conf={ec.get('confidence')}, zero_day_outlier={ec.get('iso_outlier')})")
 
+        # Check: if not reasons
         if not reasons:
             reasons.append("All three Layer 2 agents (Engine A, B, and C) observed normal cyber-physical behavior.")
 
@@ -86,8 +95,10 @@ class LLMExplainer:
             f"Policy ({ev['policy_source']}, Playbook {ev['playbook_id']}) assigned {ev['autonomy_level']} {ev['decision_action']} -> {steps}."
         )
 
+    # [Function] _call_llm: handles call llm
     def _call_llm(self, ev: Dict[str, Any]) -> Optional[str]:
         """Execute LLMExplainer._call_llm (ev) — handles call llm. Internal helper / entry point."""
+        # Check: if self.provider in ('off', 'none', 'disabled', '') or not self.api_url
         if self.provider in ("off", "none", "disabled", "") or not self.api_url:
             return None
         prompt = (
@@ -96,6 +107,7 @@ class LLMExplainer:
             + json.dumps(ev, indent=2)
         )
         try:
+            # Check: if self.provider == 'ollama'
             if self.provider == "ollama":
                 body = json.dumps({"model": self.model, "prompt": prompt, "stream": False, "options": {"num_predict": 140, "temperature": 0.2}}).encode("utf-8")
                 req = urllib.request.Request(
@@ -112,8 +124,10 @@ class LLMExplainer:
                     txt = txt.split("</think>", 1)[-1].strip()
                 return txt or None
 
+            # Check: if self.provider == 'openai'
             if self.provider == "openai":
                 headers = {"Content-Type": "application/json"}
+                # Check: if self.api_key
                 if self.api_key:
                     headers["Authorization"] = f"Bearer {self.api_key}"
                 body = json.dumps({
@@ -129,10 +143,12 @@ class LLMExplainer:
             pass
         return None
 
+    # [Function] explain_event: handles explain event
     def explain_event(self, event: Dict[str, Any]) -> Dict[str, Any]:
         """Execute LLMExplainer.explain_event (event) — handles explain event. Called by: audit/dashboard_server.py."""
         ev = self._build_evidence(event)
         llm_text = self._call_llm(ev)
+        # Check: if llm_text
         if llm_text:
             source = f"LLM_{self.provider.upper()} ({self.model})"
             explanation = llm_text

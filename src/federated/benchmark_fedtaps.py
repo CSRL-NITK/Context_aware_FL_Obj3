@@ -28,6 +28,7 @@ from sklearn.metrics import accuracy_score, f1_score
 from sklearn.model_selection import train_test_split
 
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+# Check: if PROJECT_ROOT not in sys.path
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
@@ -40,12 +41,14 @@ MODELS_DIR = os.path.join(PROJECT_ROOT, "data", "models")
 OUT_JSON = os.path.join(MODELS_DIR, "fedtaps_benchmark_results.json")
 
 
+# [Function] set_seed: handles set seed
 def set_seed(seed: int = 42):
     """Execute set_seed (seed) — handles set seed. Called by: federated/evaluate_fedtaps_extended.py."""
     np.random.seed(seed)
     torch.manual_seed(seed)
 
 
+# [Function] load_data: handles load data
 def load_data():
     """Execute load_data — handles load data. Called by: federated/evaluate_fedtaps_extended.py."""
     df = pd.read_csv(DATASET_PATH)
@@ -59,6 +62,7 @@ def load_data():
     return X_train, X_test, y_train, y_test, len(feature_cols), int(y.max() + 1)
 
 
+# [Function] split_iid: handles split iid
 def split_iid(X, y, k=3, seed=42):
     """Execute split_iid (X, y, k, seed) — handles split iid. Called by: federated/evaluate_fedtaps_extended.py."""
     rng = np.random.default_rng(seed)
@@ -67,6 +71,7 @@ def split_iid(X, y, k=3, seed=42):
     return [(X[p], y[p]) for p in parts]
 
 
+# [Function] split_dirichlet: handles split dirichlet
 def split_dirichlet(X, y, k=3, alpha=0.5, seed=42):
     """Execute split_dirichlet (X, y, k, alpha, seed) — handles split dirichlet. Called by: federated/evaluate_fedtaps_extended.py."""
     rng = np.random.default_rng(seed)
@@ -88,6 +93,7 @@ def split_dirichlet(X, y, k=3, alpha=0.5, seed=42):
             start = end
     # Guarantee no empty client
     for i in range(k):
+        # Check: if len(client_idxs[i]) < 16
         if len(client_idxs[i]) < 16:
             donor = int(np.argmax([len(c) for c in client_idxs]))
             move = client_idxs[donor][:32]
@@ -96,6 +102,7 @@ def split_dirichlet(X, y, k=3, alpha=0.5, seed=42):
     return [(X[np.array(ci)], y[np.array(ci)]) for ci in client_idxs]
 
 
+# [Function] evaluate: handles evaluate
 def evaluate(model, X_test_t, y_test):
     """Execute evaluate (model, X_test_t, y_test) — handles evaluate. Called by: controller/decision_engine.py, federated/evaluate_fedtaps_extended.py."""
     model.eval()
@@ -106,6 +113,7 @@ def evaluate(model, X_test_t, y_test):
     return round(acc, 4), round(f1, 4)
 
 
+# [Function] run_fedsparq_style: handles run fedsparq style
 def run_fedsparq_style(
     splits, X_test_t, y_test, input_dim, num_classes,
     rounds=15, mu=0.05, beta=0.9, momentum=0.01,
@@ -132,6 +140,7 @@ def run_fedsparq_style(
             frozen = {k: v.detach().clone() for k, v in c_model.named_parameters()}
             y_loc = yc
             pm = poison_mode if (poison_client == ci) else None
+            # Check: if pm == 'label_flip'
             if pm == "label_flip":
                 y_loc = (num_classes - 1 - yc) % num_classes
             X_ct = torch.tensor(Xc, dtype=torch.float32)
@@ -146,6 +155,7 @@ def run_fedsparq_style(
                     b = perm[s:s + 256]
                     opt.zero_grad()
                     loss = crit(c_model(X_ct[b]), y_ct[b])
+                    # Check: if mu > 0
                     if mu > 0:
                         prox = sum(torch.sum((p - frozen[n]) ** 2) for n, p in c_model.named_parameters())
                         loss = loss + 0.5 * mu * prox
@@ -156,6 +166,7 @@ def run_fedsparq_style(
             new_res = {}
             for k, v in c_model.state_dict().items():
                 d = (v.detach().float() - global_sd[k].detach().float())
+                # Check: if pm == 'sign_flip'
                 if pm == "sign_flip":
                     d = -4.0 * d
                 total_dense += d.numel() * 4
@@ -166,6 +177,7 @@ def run_fedsparq_style(
                 taus[ci][k] = tau
                 mask = torch.abs(comp) >= tau
                 kept_idx = torch.where(mask.reshape(-1))[0]
+                # Check: if kept_idx.numel() == 0
                 if kept_idx.numel() == 0:
                     kept_idx = torch.argmax(torch.abs(comp.reshape(-1))).reshape(1)
                 vals_fp16 = comp.reshape(-1)[kept_idx].cpu().numpy().astype(np.float16)
@@ -200,6 +212,7 @@ def run_fedsparq_style(
     }
 
 
+# [Function] run_method: handles run method
 def run_method(
     name: str, splits, trusts: List[float], X_test_t, y_test, input_dim, num_classes,
     *, rounds=15, fixed_mu=None, mu_max=0.08, topk_ratio=0.25,
@@ -253,6 +266,7 @@ def run_method(
     }
 
 
+# [Function] main: handles main
 def main():
     """CLI entry point for federated/benchmark_fedtaps.py. Called by: audit/dashboard_server.py, detectors/ml_anomaly.py, detectors/predict_session.py, detectors/process_rules.py."""
     t0 = time.time()
@@ -332,5 +346,6 @@ def main():
     print(f"\nSaved full results -> {OUT_JSON} in {time.time() - t0:.1f}s")
 
 
+# Check: if __name__ == '__main__'
 if __name__ == "__main__":
     main()

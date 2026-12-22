@@ -21,6 +21,7 @@ from collections import defaultdict
 from kafka import KafkaConsumer, TopicPartition
 
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+# Check: if PROJECT_ROOT not in sys.path
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
@@ -45,6 +46,7 @@ _DNS_CONFLICT_COUNT = 0
 _DNS_QUERY_NAMES = set()
 
 
+# [Function] _tcpdump_arp_dns_worker: handles tcpdump arp dns worker
 def _tcpdump_arp_dns_worker(iface: str = "eno1"):
     """Passively monitors ARP and DNS frames on eno1 using tcpdump (cap_net_raw)."""
     global _ARP_PKT_COUNT, _DNS_PKT_COUNT, _DNS_CONFLICT_COUNT
@@ -57,8 +59,10 @@ def _tcpdump_arp_dns_worker(iface: str = "eno1"):
             for line in proc.stdout:
                 low = line.lower()
                 with _NET_LOCK:
+                    # Check: if ' arp,' in low or ' arp ' in low
                     if " arp," in low or " arp " in low:
                         _ARP_PKT_COUNT += 1
+                    # Else-if: if '.53:' in low or '.53 >' in low
                     elif ".53:" in low or ".53 >" in low:
                         _DNS_PKT_COUNT += 1
                         # Unsolicited DNS response (e.g. >10 replies/10s or response without recent query)
@@ -69,6 +73,7 @@ def _tcpdump_arp_dns_worker(iface: str = "eno1"):
             time.sleep(5)
 
 
+# [Function] _pop_arp_dns_rates: handles pop arp dns rates
 def _pop_arp_dns_rates(window_sec: float = 10.0):
     """Execute _pop_arp_dns_rates (window_sec) — handles pop arp dns rates. Internal helper / entry point."""
     global _ARP_PKT_COUNT, _DNS_PKT_COUNT, _DNS_CONFLICT_COUNT
@@ -86,11 +91,13 @@ def _pop_arp_dns_rates(window_sec: float = 10.0):
     return arp_rate, dns_anom_rate
 
 
+# [Function] _read_eno1_dev_counters: handles read eno1 dev counters
 def _read_eno1_dev_counters():
     """Execute _read_eno1_dev_counters — handles read eno1 dev counters. Internal helper / entry point."""
     try:
         with open("/proc/net/dev", "r", encoding="utf-8") as f:
             for line in f:
+                # Check: if line.strip().startswith('eno1:')
                 if line.strip().startswith("eno1:"):
                     parts = line.split(":", 1)[1].split()
                     rx_bytes = int(parts[0])
@@ -101,6 +108,7 @@ def _read_eno1_dev_counters():
     return None, None
 
 
+# [Function] _read_arp_conflicts: handles read arp conflicts
 def _read_arp_conflicts() -> int:
     """Execute _read_arp_conflicts — handles read arp conflicts. Internal helper / entry point."""
     conflicts = 0
@@ -109,11 +117,15 @@ def _read_arp_conflicts() -> int:
         with open("/proc/net/arp", "r", encoding="utf-8") as f:
             for line in f.readlines()[1:]:
                 parts = line.split()
+                # Check: if len(parts) >= 4
                 if len(parts) >= 4:
                     ip, flags, mac = parts[0], parts[2], parts[3].lower()
+                    # Check: if mac != '00:00:00:00:00:00' and flags != '0x0'
                     if mac != "00:00:00:00:00:00" and flags != "0x0":
+                        # Check: if ip in seen_now and seen_now[ip] != mac
                         if ip in seen_now and seen_now[ip] != mac:
                             conflicts += 1
+                        # Check: if ip in _KNOWN_IP_MAC and _KNOWN_IP_MAC[ip] != mac
                         if ip in _KNOWN_IP_MAC and _KNOWN_IP_MAC[ip] != mac:
                             conflicts += 1
                         seen_now[ip] = mac
@@ -123,22 +135,27 @@ def _read_arp_conflicts() -> int:
     return conflicts
 
 
+# [Function] _vgw_for_domain: handles vgw for domain
 def _vgw_for_domain(domain: str) -> str:
     """Execute _vgw_for_domain (domain) — handles vgw for domain. Internal helper / entry point."""
     d = (domain or "").lower()
+    # Check: if 'hydro' in d
     if "hydro" in d:
         return "vGW-2"
+    # Check: if 'air' in d or 'water' in d
     if "air" in d or "water" in d:
         return "vGW-1"
     return "vGW-3"
 
 
+# [Function] main: handles main
 def main():
     """Main 10s daemon loop: polls Kafka semantic streams, Obj2 QoS, and eno1 ARP/DNS, then runs Objective3Pipeline."""
     os.makedirs(os.path.dirname(STATIONS_FILE), exist_ok=True)
     # Enable SQLite WAL mode so Grafana/dashboard reads never lock out daemon writes
     try:
         audit_db = os.path.join(PROJECT_ROOT, "data", "audit", "objective3_audit.db")
+        # Check: if os.path.exists(audit_db)
         if os.path.exists(audit_db):
             with sqlite3.connect(audit_db, timeout=30.0) as _c:
                 _c.execute("PRAGMA journal_mode=WAL;")
@@ -193,6 +210,7 @@ def main():
                     })
                     st["domain"] = domain
                     st["protocol"] = proto
+                    # Check: if fname and val is not None
                     if fname and val is not None:
                         try:
                             st["fields"][fname] = float(val)
@@ -200,8 +218,10 @@ def main():
                             pass
                     # Preserve optional payload_sample or suspicious string value for Multi-Hash
                     ps = d.get("payload_sample") or d.get("payload sample") or (str(val) if isinstance(val, str) and len(val) >= 16 else None)
+                    # Check: if ps
                     if ps:
                         win_payloads[sid] = ps
+                    # Check: if msg_epoch >= st['last_ts_epoch']
                     if msg_epoch >= st["last_ts_epoch"]:
                         st["last_ts_epoch"] = msg_epoch
                         st["last_ts_str"] = datetime.fromtimestamp(msg_epoch).strftime("%Y-%m-%d %H:%M:%S")
@@ -216,9 +236,11 @@ def main():
         rx_pkts, rx_bytes = _read_eno1_dev_counters()
         nic_pkt_rate = 0.0
         nic_byte_rate = 0.0
+        # Check: if rx_pkts is not None and prev_rx_pkts is not None
         if rx_pkts is not None and prev_rx_pkts is not None:
             nic_pkt_rate = round(max(0.0, (rx_pkts - prev_rx_pkts) / dt), 2)
             nic_byte_rate = round(max(0.0, (rx_bytes - prev_rx_bytes) / dt), 2)
+        # Check: if rx_pkts is not None
         if rx_pkts is not None:
             prev_rx_pkts, prev_rx_bytes = rx_pkts, rx_bytes
         prev_ts = now_ep
@@ -231,6 +253,7 @@ def main():
         for sid, st in stations.items():
             age_sec = now_ep - st["last_ts_epoch"] if st["last_ts_epoch"] > 0 else 999999.0
             is_fresh = (age_sec <= FRESHNESS_SECONDS) or (qos["is_fresh"] and st["domain"] in qos["domain_stats"])
+            # Check: if is_fresh
             if is_fresh:
                 active_stations[sid] = st
         stations = active_stations
@@ -289,6 +312,7 @@ def main():
 
         # Also emit an eno1_network window whenever a live NIC-level anomaly occurs (DoS / ARP / DNS)
         eb = pipe.layer2.engine_b
+        # Check: if eff_pkt_rate >= eb.pkt_rate_dos_threshold or eff_byte_rate >= eb.byte_rate_...
         if eff_pkt_rate >= eb.pkt_rate_dos_threshold or eff_byte_rate >= eb.byte_rate_dos_threshold or arp_conflicts > 0 or arp_rate >= eb.arp_rate_threshold or dns_anom_rate > 0.0:
             net_row = {
                 "window_id": f"NIC_ENO1_{cycle:05d}",
@@ -318,6 +342,7 @@ def main():
             except Exception as exc:
                 print(f"[WARN] process_window(eno1) failed: {exc}", flush=True)
 
+        # Check: if cycle == 1 or cycle % 12 == 0
         if cycle == 1 or cycle % 12 == 0:
             print(
                 f"[LIVE-OBJ1+OBJ2+NIC] Cycle {cycle} | obj2_fresh={qos['is_fresh']} "
@@ -329,5 +354,6 @@ def main():
         time.sleep(10)
 
 
+# Check: if __name__ == '__main__'
 if __name__ == "__main__":
     main()

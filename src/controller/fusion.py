@@ -11,24 +11,30 @@ from collections import defaultdict, deque
 from typing import Dict, Any
 
 
+# [Class] AlertFusionEngine: defines component state and methods
 class AlertFusionEngine:
     """Fuses Engine A, B, and C outputs into a unified verdict, risk score, and incident chain."""
+    # [Function] __init__: handles init  
     def __init__(self, chain_window: int = 10):
         """Initialize AlertFusionEngine state, configuration, and runtime dependencies. Called by: federated/fl_http_client.py, federated/fl_http_server.py, federated/fl_model.py."""
         self.chain_seq = 0
         self.active_chains: Dict[str, str] = {}
         self.chain_stages: Dict[str, deque] = defaultdict(lambda: deque(maxlen=chain_window))
 
+    # [Function] _update_chain: handles update chain
     def _update_chain(self, source_id: str, vgw_id: str, stage_label: str, is_threat: bool) -> Dict[str, Any]:
         """Appends distinct attack stages to the per-source sliding incident chain."""
+        # Check: if not is_threat
         if not is_threat:
             return {"incident_chain_id": self.active_chains.get(source_id, "NONE"), "chain_length": len(self.chain_stages[source_id]), "chain_stages": list(self.chain_stages[source_id])}
 
+        # Check: if source_id not in self.active_chains
         if source_id not in self.active_chains:
             self.chain_seq += 1
             self.active_chains[source_id] = f"CHAIN-{vgw_id}-{self.chain_seq:04d}"
 
         stages = self.chain_stages[source_id]
+        # Check: if not stages or stages[-1] != stage_label
         if not stages or stages[-1] != stage_label:
             stages.append(stage_label)
 
@@ -38,6 +44,7 @@ class AlertFusionEngine:
             "chain_stages": list(stages),
         }
 
+    # [Function] fuse: handles fuse
     def fuse(self, l2_event: Dict[str, Any]) -> Dict[str, Any]:
         """Correlates Layer 2 agent verdicts with fault-first safety rules and multi-agent weighting."""
         ea = l2_event["engine_a"]
@@ -75,18 +82,23 @@ class AlertFusionEngine:
         score_a = 1.0 if a_anom else 0.0
         score_b = float(eb.get("severity", 0.0)) if b_anom else 0.0
         c_conf = float(ec.get("confidence", 0.0))
+        # Check: if c_anom and (not a_anom) and (not b_anom) and (c_conf < 0.8)
         if c_anom and not a_anom and not b_anom and c_conf < 0.80:
             score_c = c_conf * 0.45
+        # Else-if: if c_anom
         elif c_anom:
             score_c = c_conf
         else:
             score_c = 0.0
 
         triggered_agents = []
+        # Check: if a_anom
         if a_anom:
             triggered_agents.append("EngineA")
+        # Check: if b_anom
         if b_anom:
             triggered_agents.append("EngineB")
+        # Check: if c_anom
         if c_anom:
             triggered_agents.append("EngineC")
 
@@ -96,18 +108,25 @@ class AlertFusionEngine:
         mh_bonus = 0.10 if mh.get("is_match") else 0.0
         fused_risk = round(min(1.0, base_risk + consensus_bonus + mh_bonus), 4)
 
+        # Check: if ea.get('state') == 'CRITICAL_FDI'
         if ea.get("state") == "CRITICAL_FDI":
             verdict = "CRITICAL_FDI"
+        # Else-if: if eb.get('state') == 'L2_DNS_MITM_DETECTED'
         elif eb.get("state") == "L2_DNS_MITM_DETECTED":
             verdict = "L2_DNS_MITM"
+        # Else-if: if eb.get('state') == 'PAYLOAD_SIGNATURE_MATCH'
         elif eb.get("state") == "PAYLOAD_SIGNATURE_MATCH":
             verdict = mh.get("matched_signature", "PAYLOAD_INJECTION")
+        # Else-if: if eb.get('state') == 'DOS_BURST_DETECTED' or ec.get('label') == 'DOS_FLOOD'
         elif eb.get("state") == "DOS_BURST_DETECTED" or ec.get("label") == "DOS_FLOOD":
             verdict = "DOS_FLOOD"
+        # Else-if: if ec.get('label') == 'UNKNOWN_ZERO_DAY'
         elif ec.get("label") == "UNKNOWN_ZERO_DAY":
             verdict = "UNKNOWN_ZERO_DAY"
+        # Else-if: if fused_risk >= 0.5
         elif fused_risk >= 0.50:
             verdict = ec.get("label", "MALICIOUS_ANOMALY")
+        # Else-if: if fused_risk >= 0.3
         elif fused_risk >= 0.30:
             verdict = "SUSPICIOUS_LOW_CONF"
         else:

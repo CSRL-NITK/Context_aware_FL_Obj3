@@ -37,6 +37,7 @@ VERDICT_TO_CLASS = {
 }
 
 
+# [Function] harvest_live_dataset: handles harvest live dataset
 def harvest_live_dataset(
     db_path: Optional[str] = None,
     vgw_id: Optional[str] = None,
@@ -59,6 +60,7 @@ def harvest_live_dataset(
             "FROM security_events WHERE layer1_json IS NOT NULL "
         )
         params = []
+        # Check: if vgw_id
         if vgw_id:
             query += "AND vgw_id = ? "
             params.append(vgw_id)
@@ -74,15 +76,19 @@ def harvest_live_dataset(
 
             # Prioritize analyst-confirmed labels over automated verdicts
             fb = fb_map.get(wid)
+            # Check: if fb == 'FALSE_POSITIVE'
             if fb == "FALSE_POSITIVE":
                 cls = 0
+            # Else-if: if fb == 'CONFIRM_FAULT'
             elif fb == "CONFIRM_FAULT":
                 cls = 8
+            # Else-if: if verdict in VERDICT_TO_CLASS and (verdict == 'NORMAL' or risk >= 0.7 or fb i...
             elif verdict in VERDICT_TO_CLASS and (verdict == "NORMAL" or risk >= 0.70 or fb in ("CONFIRM_ATTACK", "APPROVE_L2_ACTION")):
                 cls = VERDICT_TO_CLASS[verdict]
             else:
                 continue
 
+            # Check: if per_class_counts.get(cls, 0) >= max_per_class
             if per_class_counts.get(cls, 0) >= max_per_class:
                 continue
             try:
@@ -95,11 +101,13 @@ def harvest_live_dataset(
             y_list.append(cls)
             per_class_counts[cls] = per_class_counts.get(cls, 0) + 1
 
+    # Check: if not X_list
     if not X_list:
         return np.zeros((0, len(FEATURE_16_COLS)), dtype=np.float32), np.zeros((0,), dtype=np.int64)
     return np.array(X_list, dtype=np.float32), np.array(y_list, dtype=np.int64)
 
 
+# Check: if __name__ == '__main__'
 if __name__ == "__main__":
     X, y = harvest_live_dataset()
     uniq, cnts = np.unique(y, return_counts=True) if len(y) else ([], [])

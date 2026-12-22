@@ -19,8 +19,10 @@ PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..
 sys.path.insert(0, PROJECT_ROOT)
 
 
+# [Class] ProcessRuleEngine: defines component state and methods
 class ProcessRuleEngine:
     """Engine A: Evaluates physical water bounds (pH/TDS) and separates sensor faults from FDI attacks."""
+    # [Function] __init__: handles init  
     def __init__(
         self,
         ph_min: float = 6.5,
@@ -38,10 +40,12 @@ class ProcessRuleEngine:
         self.tds_max = tds_max
         self.ph_history: deque = deque(maxlen=history_len)
 
+    # [Function] reset_history: handles reset history
     def reset_history(self):
         """Clears the rolling pH history buffer between independent sessions or DataFrames."""
         self.ph_history.clear()
 
+    # [Function] evaluate_row: handles evaluate row
     def evaluate_row(self, row: Dict[str, Any]) -> Dict[str, Any]:
         """Evaluate a single 1.0s feature window against cyber-physical & fault rules."""
         triggered: List[str] = []
@@ -59,11 +63,15 @@ class ProcessRuleEngine:
         is_stuck_out_of_bounds = (rolling_std < 1e-4) and (val_ph < self.ph_min or val_ph > self.ph_max)
         is_dead_sensor = (missing_flag == 1) and (pkt_rate < 150.0)
 
+        # Check: if is_rail or is_stuck_out_of_bounds or is_dead_sensor
         if is_rail or is_stuck_out_of_bounds or is_dead_sensor:
+            # Check: if is_rail
             if is_rail:
                 triggered.append("SENSOR_RAIL_FAULT")
+            # Check: if is_stuck_out_of_bounds
             if is_stuck_out_of_bounds:
                 triggered.append("SENSOR_STUCK_AT")
+            # Check: if is_dead_sensor
             if is_dead_sensor:
                 triggered.append("SENSOR_MISSING_TELEMETRY")
             state = "SENSOR_FAULT_SUSPECTED"
@@ -72,11 +80,14 @@ class ProcessRuleEngine:
             # 2. Cyber-Physical FDI Rules
             if val_ph < self.ph_min or val_ph > self.ph_max:
                 triggered.append("CRITICAL_FDI")
+            # Check: if abs(ph_delta) > self.max_ph_delta
             if abs(ph_delta) > self.max_ph_delta:
                 triggered.append("RATE_OF_CHANGE_VIOLATION")
+            # Check: if val_tds > self.tds_max or val_tds < self.tds_min
             if val_tds > self.tds_max or val_tds < self.tds_min:
                 triggered.append("TDS_CONTAMINATION")
 
+            # Check: if triggered
             if triggered:
                 state = "CRITICAL_FDI"
                 action = "SDN_DROP"
@@ -96,6 +107,7 @@ class ProcessRuleEngine:
             "val_tds": val_tds,
         }
 
+    # [Function] evaluate_dataframe: handles evaluate dataframe
     def evaluate_dataframe(self, df: pd.DataFrame) -> pd.DataFrame:
         """Evaluates all rows in a feature DataFrame sequentially while maintaining rolling pH history."""
         self.reset_history()
@@ -105,6 +117,7 @@ class ProcessRuleEngine:
         return res_df
 
 
+# [Function] main: handles main
 def main():
     """CLI entry point for detectors/process_rules.py. Called by: audit/dashboard_server.py, detectors/ml_anomaly.py, detectors/predict_session.py, eval_agent_ablation.py."""
     parser = argparse.ArgumentParser(description="Engine A v2: Process Rule & Fault Disambiguation")
@@ -125,20 +138,25 @@ def main():
     print(f"Total Windows Evaluated: {len(res)}")
     print(res["state"].value_counts())
 
+    # Check: if 'label' in df.columns
     if "label" in df.columns:
+        # Check: if (df['label'] == 1).any()
         if (df["label"] == 1).any():
             fdi_recall = (res.loc[df["label"] == 1, "state"] == "CRITICAL_FDI").mean()
             print(f"FDI (label=1) -> CRITICAL_FDI Recall:        {fdi_recall * 100:.2f}%")
+        # Check: if (df['label'] == 8).any()
         if (df["label"] == 8).any():
             fault_recall = (res.loc[df["label"] == 8, "state"] == "SENSOR_FAULT_SUSPECTED").mean()
             fault_as_attack = (res.loc[df["label"] == 8, "state"] == "CRITICAL_FDI").mean()
             print(f"Fault (label=8) -> SENSOR_FAULT Recall:      {fault_recall * 100:.2f}%")
             print(f"Fault (label=8) -> Misclassified as FDI:     {fault_as_attack * 100:.2f}%")
+        # Check: if (df['label'] == 0).any()
         if (df["label"] == 0).any():
             fpr = (res.loc[df["label"] == 0, "state"] != "NORMAL").mean()
             print(f"Normal (label=0) False Positive Rate:        {fpr * 100:.2f}%")
     print("=" * 75)
 
 
+# Check: if __name__ == '__main__'
 if __name__ == "__main__":
     main()

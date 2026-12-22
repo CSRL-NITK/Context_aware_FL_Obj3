@@ -29,8 +29,10 @@ KNOWN_ATTACK_SIGNATURES: Dict[str, bytes] = {
 }
 
 
+# [Function] _ctph_chunks: handles ctph chunks
 def _ctph_chunks(data: bytes) -> set:
     """Computes context-triggered piecewise hash (CTPH) rolling-window chunk hashes."""
+    # Check: if len(data) < 16
     if len(data) < 16:
         return set()
     # Sliding 6-byte context-shingled digests (resilient to IP/port length shifts)
@@ -41,8 +43,10 @@ def _ctph_chunks(data: bytes) -> set:
     return chunks
 
 
+# [Function] _nilsimsa_bits: handles nilsimsa bits
 def _nilsimsa_bits(data: bytes) -> List[int]:
     """Computes a 128-bit Nilsimsa-style trigram locality-sensitive digest."""
+    # Check: if len(data) < 24
     if len(data) < 24:
         return []
     acc = [0] * 64
@@ -54,8 +58,10 @@ def _nilsimsa_bits(data: bytes) -> List[int]:
     return [1 if c > avg else 0 for c in acc]
 
 
+# [Function] _tlsh_quartile_hist: handles tlsh quartile hist
 def _tlsh_quartile_hist(data: bytes) -> List[int]:
     """Computes a 32-bucket TLSH-style trigram quartile histogram."""
+    # Check: if len(data) < 50
     if len(data) < 50:
         return []
     buckets = [0] * 32
@@ -67,10 +73,13 @@ def _tlsh_quartile_hist(data: bytes) -> List[int]:
     q1, q2, q3 = s_vals[8], s_vals[16], s_vals[24]
     codes = []
     for c in buckets:
+        # Check: if c <= q1
         if c <= q1:
             codes.append(0)
+        # Else-if: if c <= q2
         elif c <= q2:
             codes.append(1)
+        # Else-if: if c <= q3
         elif c <= q3:
             codes.append(2)
         else:
@@ -78,23 +87,29 @@ def _tlsh_quartile_hist(data: bytes) -> List[int]:
     return codes
 
 
+# [Function] _jaccard: handles jaccard
 def _jaccard(a: set, b: set) -> float:
     """Execute _jaccard (a, b) — handles jaccard. Internal helper / entry point."""
+    # Check: if not a or not b
     if not a or not b:
         return 0.0
     return len(a & b) / float(len(a | b))
 
 
+# [Function] _bit_sim: handles bit sim
 def _bit_sim(a: List[int], b: List[int]) -> float:
     """Execute _bit_sim (a, b) — handles bit sim. Internal helper / entry point."""
+    # Check: if not a or not b or len(a) != len(b)
     if not a or not b or len(a) != len(b):
         return 0.0
     matches = sum(1 for x, y in zip(a, b) if x == y)
     return matches / float(len(a))
 
 
+# [Class] ConfidenceAwareMultiHash: defines component state and methods
 class ConfidenceAwareMultiHash:
     """3-way payload similarity matcher (CTPH + Nilsimsa + TLSH_Q) with short-payload abstention."""
+    # [Function] __init__: handles init  
     def __init__(self, match_threshold: float = 0.55):
         """Initialize ConfidenceAwareMultiHash state, configuration, and runtime dependencies. Called by: federated/fl_http_client.py, federated/fl_http_server.py, federated/fl_model.py."""
         self.match_threshold = match_threshold
@@ -102,10 +117,13 @@ class ConfidenceAwareMultiHash:
         for name, raw in KNOWN_ATTACK_SIGNATURES.items():
             self.signatures.append((name, _ctph_chunks(raw), _nilsimsa_bits(raw), _tlsh_quartile_hist(raw)))
 
+    # [Function] evaluate_payload: handles evaluate payload
     def evaluate_payload(self, payload: Any) -> Dict[str, Any]:
         """Execute ConfidenceAwareMultiHash.evaluate_payload (payload) — handles evaluate payload. Called by: detectors/layer2_pipeline.py."""
+        # Check: if payload is None
         if payload is None:
             raw = b""
+        # Else-if: if isinstance(payload, bytes)
         elif isinstance(payload, bytes):
             raw = payload
         else:
@@ -117,6 +135,7 @@ class ConfidenceAwareMultiHash:
         tlsh_valid = n_bytes >= 50
 
         valid_count = int(ctph_valid) + int(nils_valid) + int(tlsh_valid)
+        # Check: if valid_count == 0
         if valid_count == 0:
             return {
                 "payload_bytes": n_bytes,
@@ -150,6 +169,7 @@ class ConfidenceAwareMultiHash:
             s_n = _bit_sim(n_bits, sig_n) if nils_valid else 0.0
             s_t = _bit_sim(t_hist, sig_t) if tlsh_valid else 0.0
             fused = weights["ctph"] * s_c + weights["nilsimsa"] * s_n + weights["tlsh_q"] * s_t
+            # Check: if fused > best_sim
             if fused > best_sim:
                 best_sim = fused
                 best_sig = sig_name

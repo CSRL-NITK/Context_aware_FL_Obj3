@@ -16,6 +16,7 @@ import torch
 from sklearn.metrics import accuracy_score, f1_score, recall_score
 
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+# Check: if PROJECT_ROOT not in sys.path
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
@@ -28,6 +29,7 @@ from src.federated.benchmark_fedtaps import (
 OUT_JSON = os.path.join(PROJECT_ROOT, "data", "models", "fedtaps_extended_results.json")
 
 
+# [Function] run_dropout_test: handles run dropout test
 def run_dropout_test(splits, trusts, X_test_t, y_test, input_dim, num_classes, rounds=15, seed=42):
     """Simulates vGW-2 crashing & rebooting at Round 7 (missing R7, resetting residual, rejoining R8)."""
     set_seed(seed)
@@ -39,6 +41,7 @@ def run_dropout_test(splits, trusts, X_test_t, y_test, input_dim, num_classes, r
     for r in range(1, rounds + 1):
         updates = []
         for ci, cl in enumerate(clients):
+            # Check: if r == 7 and ci == 1
             if r == 7 and ci == 1:
                 cl.reset_state()  # Dropped & rebooted mid-training
                 continue
@@ -56,6 +59,7 @@ def run_dropout_test(splits, trusts, X_test_t, y_test, input_dim, num_classes, r
     return hist
 
 
+# [Function] run_rare_attack_test: handles run rare attack test
 def run_rare_attack_test(X_train, y_train, X_test_t, y_test, input_dim, num_classes, rare_class=4, trust_vgw3=0.95, poison_vgw3=False, seed=42):
     """Places 90% of `rare_class` exclusively on vGW-3 to test trusted rare-attack retention vs poisoned quarantine."""
     rng = np.random.default_rng(seed)
@@ -104,6 +108,7 @@ def run_rare_attack_test(X_train, y_train, X_test_t, y_test, input_dim, num_clas
     return {"acc": round(acc, 4), "macro_f1": round(f1, 4), "rare_class_recall": round(rare_rec, 4)}
 
 
+# [Function] main: handles main
 def main():
     """CLI entry point for federated/evaluate_fedtaps_extended.py. Called by: audit/dashboard_server.py, detectors/ml_anomaly.py, detectors/predict_session.py, detectors/process_rules.py."""
     t0 = time.time()
@@ -212,5 +217,6 @@ def main():
     print(f"\nSaved extended evaluation -> {OUT_JSON} ({out['elapsed_sec']}s)")
 
 
+# Check: if __name__ == '__main__'
 if __name__ == "__main__":
     main()

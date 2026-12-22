@@ -15,8 +15,10 @@ DEFAULT_DB = CONFIG.sqlite_path
 DEFAULT_JSONL = CONFIG.jsonl_path
 
 
+# [Class] AuditStore: defines component state and methods
 class AuditStore:
     """Stores security events, FL rounds, and analyst feedback in SQLite, JSONL, and PostgreSQL."""
+    # [Function] __init__: handles init  
     def __init__(self, db_path: str = DEFAULT_DB, jsonl_path: str = DEFAULT_JSONL):
         """Initialize AuditStore state, configuration, and runtime dependencies. Called by: federated/fl_http_client.py, federated/fl_http_server.py, federated/fl_model.py."""
         self.db_path = db_path
@@ -24,6 +26,7 @@ class AuditStore:
         os.makedirs(os.path.dirname(self.db_path), exist_ok=True)
         self._init_db()
 
+    # [Function] _init_db: handles init db
     def _init_db(self):
         """Creates SQLite tables (security_events, fl_rounds, analyst_feedback) and migrates missing columns."""
         with sqlite3.connect(self.db_path) as conn:
@@ -62,6 +65,7 @@ class AuditStore:
                 ("layer3_4_json", "TEXT"),
                 ("layer5_json", "TEXT"),
             ]:
+                # Check: if col not in existing_cols
                 if col not in existing_cols:
                     conn.execute(f"ALTER TABLE security_events ADD COLUMN {col} {ctype}")
 
@@ -91,6 +95,7 @@ class AuditStore:
                 ("bytes_sparse", "INTEGER"),
                 ("compression_ratio", "REAL"),
             ]:
+                # Check: if col not in fl_cols
                 if col not in fl_cols:
                     conn.execute(f"ALTER TABLE fl_rounds ADD COLUMN {col} {ctype}")
 
@@ -105,6 +110,7 @@ class AuditStore:
                 )
             """)
 
+    # [Function] log_security_event: handles log security event
     def log_security_event(
         self,
         decision: Dict[str, Any],
@@ -150,6 +156,7 @@ class AuditStore:
                 "incident_chain_id": chain_id, "pep_status": pep_status,
             }) + "\n")
 
+        # Check: if self.db_path == DEFAULT_DB and CONFIG.db_type == 'postgres'
         if self.db_path == DEFAULT_DB and CONFIG.db_type == "postgres":
             try:
                 import psycopg2
@@ -169,6 +176,7 @@ class AuditStore:
             except Exception:
                 pass
 
+    # [Function] log_fl_round: handles log fl round
     def log_fl_round(
         self,
         round_num: int,
@@ -214,6 +222,7 @@ class AuditStore:
             except Exception:
                 pass
 
+    # [Function] log_feedback: handles log feedback
     def log_feedback(self, window_id: str, system_verdict: str, analyst_label: str, note: str = "") -> Dict[str, Any]:
         """Execute AuditStore.log_feedback (window_id, system_verdict, analyst_label, note) — handles log feedback. Called by: audit/dashboard_server.py."""
         ts = datetime.now(timezone.utc).isoformat()
@@ -225,6 +234,7 @@ class AuditStore:
             )
         return {"timestamp_utc": ts, "window_id": window_id, "system_verdict": system_verdict, "analyst_label": analyst_label, "note": note}
 
+    # [Function] get_summary: handles get summary
     def get_summary(self) -> Dict[str, Any]:
         """Returns total logged counts for security events, FL rounds, and analyst feedback."""
         with sqlite3.connect(self.db_path) as conn:

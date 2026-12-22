@@ -14,8 +14,10 @@ import torch.nn as nn
 from torch.utils.data import TensorDataset, DataLoader
 
 
+# [Class] WaterAnomalyMLP: defines component state and methods
 class WaterAnomalyMLP(nn.Module):
     """Lightweight 3-layer MLP shared across non-IID Federated Learning gateways."""
+    # [Function] __init__: handles init  
     def __init__(self, input_dim: int, num_classes: int = 9):
         """Initialize WaterAnomalyMLP state, configuration, and runtime dependencies. Called by: federated/fl_http_server.py, federated/fl_model.py."""
         super().__init__()
@@ -27,17 +29,20 @@ class WaterAnomalyMLP(nn.Module):
             nn.Linear(16, num_classes),
         )
 
+    # [Function] forward: handles forward
     def forward(self, x):
         """Run the forward neural network pass from input tensor x to class logits. Internal helper / entry point."""
         return self.net(x)
 
 
+# [Function] http_get: handles http get
 def http_get(url: str):
     """Execute http_get (url) — handles http get. Internal helper / entry point."""
     with urllib.request.urlopen(url, timeout=60) as r:
         return json.loads(r.read().decode("utf-8"))
 
 
+# [Function] http_post: handles http post
 def http_post(url: str, obj: dict):
     """Execute http_post (url, obj) — handles http post. Internal helper / entry point."""
     data = json.dumps(obj).encode("utf-8")
@@ -46,6 +51,7 @@ def http_post(url: str, obj: dict):
         return json.loads(r.read().decode("utf-8"))
 
 
+# [Function] main: handles main
 def main():
     """Runs local FedProx training and uploads Top-k sparsified weight deltas to the FL coordinator."""
     parser = argparse.ArgumentParser()
@@ -62,13 +68,17 @@ def main():
 
     X_local = None
     y_local = None
+    # Check: if args.data_source == 'live'
     if args.data_source == "live":
         from src.federated.live_harvester import harvest_live_dataset
         X_local, y_local = harvest_live_dataset(vgw_id=args.vgw_id)
+        # Check: if len(X_local) < 50 and args.data_npz
         if len(X_local) < 50 and args.data_npz:
             print(f"[{args.client_id}] Live buffer has {len(X_local)} rows (<50); falling back to {args.data_npz}", flush=True)
             X_local = None
+    # Check: if X_local is None
     if X_local is None:
+        # Check: if not args.data_npz
         if not args.data_npz:
             raise SystemExit("--data-npz required when live buffer is empty")
         arr = np.load(args.data_npz)
@@ -79,13 +89,16 @@ def main():
     residuals = {}
     last_local_delta = None
 
+    # [Function] _cosine: handles cosine
     def _cosine(d1, d2):
         """Execute _cosine (d1, d2) — handles cosine. Internal helper / entry point."""
+        # Check: if not d1 or not d2
         if not d1 or not d2:
             return 0.0
         v1 = torch.cat([d1[k].reshape(-1) for k in d1.keys()])
         v2 = torch.cat([d2[k].reshape(-1) for k in d1.keys()])
         n1, n2 = float(torch.norm(v1).item()), float(torch.norm(v2).item())
+        # Check: if n1 < 1e-12 or n2 < 1e-12
         if n1 < 1e-12 or n2 < 1e-12:
             return 0.0
         return float(torch.dot(v1, v2).item() / (n1 * n2))
@@ -93,6 +106,7 @@ def main():
     for target_round in range(1, args.rounds + 1):
         while True:
             g = http_get(f"{args.server}/global_model")
+            # Check: if g['round'] >= target_round
             if g["round"] >= target_round:
                 break
             time.sleep(0.3)
@@ -101,10 +115,12 @@ def main():
         topk = float(g.get("topk", 0.25))
         trust_score = float(args.trust_score)
         trust_gate = float(g.get("trust_gate", 0.40))
+        # Check: if algo == 'fedtaps'
         if algo == "fedtaps":
             mu_max = float(g.get("mu_max", 0.08))
             g_prev_raw = g.get("global_delta_prev")
             g_prev = {k: torch.tensor(v, dtype=torch.float32) for k, v in g_prev_raw.items()} if g_prev_raw else None
+            # Check: if last_local_delta is None or g_prev is None
             if last_local_delta is None or g_prev is None:
                 mu = 0.5 * mu_max
             else:
@@ -156,7 +172,9 @@ def main():
             raw_t = (v.detach().cpu() - global_sd[k]).float()
             new_last_delta[k] = raw_t.clone()
             raw_delta = raw_t.numpy().ravel()
+            # Check: if algo == 'fedtaps'
             if algo == "fedtaps":
+                # Check: if trust_score < trust_gate
                 if trust_score < trust_gate:
                     eff_delta = raw_delta
                 else:
@@ -166,6 +184,7 @@ def main():
             n_total = eff_delta.size
             k_keep = max(1, int(np.ceil(n_total * topk)))
             top_idx = np.argpartition(np.abs(eff_delta), -k_keep)[-k_keep:]
+            # Check: if algo == 'fedtaps'
             if algo == "fedtaps":
                 top_val_fp16 = eff_delta[top_idx].astype(np.float16)
                 top_val_deq = top_val_fp16.astype(np.float32)
@@ -185,6 +204,7 @@ def main():
                 bytes_sparse += (n_total * 4) if topk >= 0.999 else (k_keep * 8)
 
         last_local_delta = new_last_delta
+        # Check: if algo == 'fedtaps'
         if algo == "fedtaps":
             bytes_sparse += 4  # 4-byte trust_score float
 
@@ -204,5 +224,6 @@ def main():
         print(f"[{args.client_id}@{host}] Round {target_round} ({algo.upper()} mu={mu:.4f}, T={trust_score:.2f}, TopK={topk}): local_acc={local_acc:.4f}, bytes={bytes_sparse}/{bytes_dense}, resp={resp['status']}", flush=True)
 
 
+# Check: if __name__ == '__main__'
 if __name__ == "__main__":
     main()

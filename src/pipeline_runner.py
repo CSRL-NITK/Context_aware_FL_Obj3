@@ -9,8 +9,10 @@ from src.actuators.pep_enforcer import PEPEnforcer
 from src.audit.audit_store import AuditStore
 
 
+# [Class] Objective3Pipeline: defines component state and methods
 class Objective3Pipeline:
     """Orchestrates a single 1s telemetry window across Layers 2 -> 3/4 -> 5 -> 6."""
+    # [Function] __init__: handles init  
     def __init__(
         self,
         use_hgb: bool = True,
@@ -29,6 +31,7 @@ class Objective3Pipeline:
         # Layer 6: Persistent audit store (SQLite + JSONL + PostgreSQL sync)
         self.audit = AuditStore(db_path=audit_db) if audit_db else AuditStore()
 
+    # [Function] process_window: handles process window
     def process_window(
         self,
         l1_row: Dict[str, Any],

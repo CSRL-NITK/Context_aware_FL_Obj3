@@ -22,6 +22,7 @@ PROC_DIR = os.path.join(PROJECT_ROOT, "data", "processed")
 MODEL_DIR = os.path.join(PROJECT_ROOT, "data", "models")
 
 
+# [Function] evaluate_batadal_physical_agent: handles evaluate batadal physical agent
 def evaluate_batadal_physical_agent():
     """Evaluates Engine A physical rules against the BATADAL water distribution benchmark."""
     df1 = pd.read_csv(os.path.join(BATADAL_DIR, "training_dataset_1.csv"))
@@ -65,6 +66,7 @@ def evaluate_batadal_physical_agent():
     return df_train, df_test, feature_cols, scaler
 
 
+# [Function] build_master_v4: handles build master v4
 def build_master_v4(df_train_bat, df_test_bat, feat_cols, scaler):
     """Execute build_master_v4 (df_train_bat, df_test_bat, feat_cols, scaler) — handles build master v4. Internal helper / entry point."""
     rng = np.random.default_rng(2026)
@@ -86,6 +88,7 @@ def build_master_v4(df_train_bat, df_test_bat, feat_cols, scaler):
         is_atk = int(r["ATT_FLAG"]) == 1
         # Map physical water-system anomaly intensity into canonical cross-layer features
         dev = float(z_mag[i])
+        # Check: if is_atk
         if is_atk:
             # Physical SCADA manipulation reflected as anomalous water-state deviation
             val_ph = round(float(np.clip(7.35 - min(5.2, dev * 1.4) if i % 2 == 0 else 7.35 + min(5.5, dev * 1.4), 1.5, 13.5)), 2)
@@ -128,10 +131,13 @@ def build_master_v4(df_train_bat, df_test_bat, feat_cols, scaler):
     fault_rows = []
     for i in range(400):
         mode = i // 100
+        # Check: if mode == 0
         if mode == 0:
             curr_ph, curr_tds, missing = 0.0, 0.0, 0
+        # Else-if: if mode == 1
         elif mode == 1:
             curr_ph, curr_tds, missing = 14.0, 420.0, 0
+        # Else-if: if mode == 2
         elif mode == 2:
             # Dead / dropout
             curr_ph, curr_tds, missing = 7.35, 420.0, 1
@@ -170,6 +176,7 @@ def build_master_v4(df_train_bat, df_test_bat, feat_cols, scaler):
     print(df_v4["label"].value_counts().sort_index())
 
 
+# Check: if __name__ == '__main__'
 if __name__ == "__main__":
     df_tr, df_te, fcols, sc = evaluate_batadal_physical_agent()
     build_master_v4(df_tr, df_te, fcols, sc)

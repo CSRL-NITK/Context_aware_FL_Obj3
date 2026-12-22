@@ -27,11 +27,13 @@ RESET = "\033[0m"
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 DATA_DIR = os.path.join(PROJECT_ROOT, "data")
 
+# [Function] get_latest: handles get latest
 def get_latest(pattern):
     """Execute get_latest (pattern) — handles get latest. Internal helper / entry point."""
     files = glob.glob(pattern)
     return max(files, key=os.path.getmtime) if files else None
 
+# [Function] show_summary: handles show summary
 def show_summary():
     """Execute show_summary — handles show summary. Internal helper / entry point."""
     pcap = get_latest(os.path.join(DATA_DIR, "raw", "pcap", "*.pcap"))
@@ -55,12 +57,16 @@ def show_summary():
         ]
         try:
             res = subprocess.run(cmd, capture_output=True, text=True)
+            # Check: if res.stdout
             if res.stdout:
                 for l in res.stdout.strip().splitlines():
+                    # Check: if 'MQTT' in l
                     if "MQTT" in l:
                         print(f"{GREEN}{l}{RESET}")
+                    # Else-if: if 'HTTP' in l
                     elif "HTTP" in l:
                         print(f"{CYAN}{l}{RESET}")
+                    # Else-if: if 'CoAP' in l
                     elif "CoAP" in l:
                         print(f"{YELLOW}{l}{RESET}")
                     else:
@@ -74,6 +80,7 @@ def show_summary():
         try:
             res_phs = subprocess.run(["tshark", "-r", pcap, "-q", "-z", "io,phs"], capture_output=True, text=True)
             for line in res_phs.stdout.splitlines():
+                # Check: if any((k in line.lower() for k in ['frame', 'mqtt', 'http', 'coap', 'json']))
                 if any(k in line.lower() for k in ["frame", "mqtt", "http", "coap", "json"]):
                     print(f"  {BOLD}{line}{RESET}")
         except FileNotFoundError:
@@ -89,6 +96,7 @@ def show_summary():
         print("-" * 80)
         with open(telem, "r", encoding="utf-8") as f:
             for i, line in enumerate(f):
+                # Check: if i >= 5
                 if i >= 5:
                     break
                 data = json.loads(line)
@@ -104,6 +112,7 @@ def show_summary():
         print("-" * 80)
         with open(log, "r", encoding="utf-8") as f:
             for i, line in enumerate(f):
+                # Check: if 1 <= i <= 8
                 if 1 <= i <= 8:
                     print(f"  {line.strip()}")
 
@@ -125,5 +134,6 @@ def show_summary():
 
     print(BOLD + "=" * 80 + RESET + "\n")
 
+# Check: if __name__ == '__main__'
 if __name__ == "__main__":
     show_summary()

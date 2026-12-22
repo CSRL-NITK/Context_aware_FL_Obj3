@@ -34,8 +34,10 @@ MANIFEST_HEADER = (
     "start_time,end_time,pcap_path,telemetry_path,log_path,pcap_sha256,telemetry_sha256,scenario_id,notes\n"
 )
 
+# [Function] compute_sha256: handles compute sha256
 def compute_sha256(filepath: str) -> str:
     """Computes SHA-256 hash of a file."""
+    # Check: if not os.path.exists(filepath)
     if not os.path.exists(filepath):
         return "FILE_NOT_FOUND"
     hasher = hashlib.sha256()
@@ -44,13 +46,16 @@ def compute_sha256(filepath: str) -> str:
             hasher.update(chunk)
     return hasher.hexdigest()
 
+# [Function] ensure_manifest_header: handles ensure manifest header
 def ensure_manifest_header():
     """Execute ensure_manifest_header — handles ensure manifest header. Internal helper / entry point."""
     os.makedirs(os.path.dirname(MANIFEST_FILE), exist_ok=True)
+    # Check: if not os.path.exists(MANIFEST_FILE)
     if not os.path.exists(MANIFEST_FILE):
         with open(MANIFEST_FILE, "w", encoding="utf-8") as f:
             f.write(MANIFEST_HEADER)
 
+# [Function] run_collection_session: handles run collection session
 def run_collection_session(duration_sec: int = 30, scenario_id: str = "NORMAL_BASELINE", notes: str = "Step 1 Normal Traffic Collection"):
     """Execute run_collection_session (duration_sec, scenario_id, notes) — handles run collection session. Internal helper / entry point."""
     timestamp_str = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
@@ -88,6 +93,7 @@ def run_collection_session(duration_sec: int = 30, scenario_id: str = "NORMAL_BA
     try:
         for sec in range(1, duration_sec + 1):
             time.sleep(1.0)
+            # Check: if sec % 5 == 0 or sec == duration_sec
             if sec % 5 == 0 or sec == duration_sec:
                 print(f"  -> Elapsed: {sec}/{duration_sec}s | Telemetry messages captured: {subscriber.message_count}")
     finally:
@@ -146,6 +152,7 @@ def run_collection_session(duration_sec: int = 30, scenario_id: str = "NORMAL_BA
     except Exception as e:
         print(f"tshark inspection error: {e}")
 
+# Check: if __name__ == '__main__'
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Objective 3 Data Collection Orchestrator")
     parser.add_argument("--duration", type=int, default=30, help="Duration in seconds (default: 30)")

@@ -20,16 +20,20 @@ PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..
 SDN_LOG_PATH = os.path.join(PROJECT_ROOT, "data", "metadata", "sdn_actions.jsonl")
 
 
+# [Class] SDNController: defines component state and methods
 class SDNController:
     """Translates security decisions into Open vSwitch (ovs-ofctl) OpenFlow flow rules."""
+    # [Function] __init__: handles init  
     def __init__(self, bridge: str = "s1", dry_run: bool = True):
         """Initialize SDNController state, configuration, and runtime dependencies. Called by: federated/fl_http_client.py, federated/fl_http_server.py, federated/fl_model.py."""
         self.bridge = bridge
         self.dry_run = dry_run
         os.makedirs(os.path.dirname(SDN_LOG_PATH), exist_ok=True)
 
+    # [Function] bridge_exists: handles bridge exists
     def bridge_exists(self) -> bool:
         """Returns True only if ovs-vsctl is installed and the target OVS bridge exists."""
+        # Check: if not shutil.which('ovs-vsctl')
         if not shutil.which("ovs-vsctl"):
             return False
         res = subprocess.run(
@@ -39,6 +43,7 @@ class SDNController:
         )
         return res.returncode == 0
 
+    # [Function] build_drop_rule: handles build drop rule
     def build_drop_rule(self, attacker_ip: str, dst_port: int = 1883, priority: int = 100) -> str:
         """Formats an OpenFlow TCP drop rule matching source IP and destination port."""
         return (
@@ -46,6 +51,7 @@ class SDNController:
             f"tp_dst={dst_port},nw_src={attacker_ip},actions=drop"
         )
 
+    # [Function] isolate_attacker: handles isolate attacker
     def isolate_attacker(
         self,
         attacker_ip: str,
@@ -68,6 +74,7 @@ class SDNController:
             executed = res.returncode == 0
             status = "APPLIED" if executed else "FAILED"
             stderr_msg = res.stderr.strip()
+        # Else-if: if not self.dry_run and (not self.bridge_exists())
         elif not self.dry_run and not self.bridge_exists():
             status = "SIMULATED_NO_BRIDGE"
 
@@ -91,6 +98,7 @@ class SDNController:
         return event
 
 
+# Check: if __name__ == '__main__'
 if __name__ == "__main__":
     ctrl = SDNController(bridge="s1", dry_run=True)
     evt = ctrl.isolate_attacker("10.0.0.99", reason="CRITICAL_FDI (pH=2.1)")

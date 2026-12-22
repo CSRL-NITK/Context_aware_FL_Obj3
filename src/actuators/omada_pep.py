@@ -15,8 +15,10 @@ OMADAC_ID = CONFIG.omadac_id
 SITE_ID = CONFIG.omada_site_id
 
 
+# [Class] OmadaPEPAdapter: defines component state and methods
 class OmadaPEPAdapter:
     """Builds Omada Controller v2 REST API payloads for client block or rate-limit enforcement."""
+    # [Function] __init__: handles init  
     def __init__(self, base_url: str = OMADA_BASE, omadac_id: str = OMADAC_ID, site_id: str = SITE_ID, dry_run: bool = True):
         """Initialize OmadaPEPAdapter state, configuration, and runtime dependencies. Called by: federated/fl_http_client.py, federated/fl_http_server.py, federated/fl_model.py."""
         self.base_url = base_url
@@ -24,6 +26,7 @@ class OmadaPEPAdapter:
         self.site_id = site_id
         self.dry_run = dry_run
 
+    # [Function] check_controller_reachable: handles check controller reachable
     def check_controller_reachable(self) -> Dict[str, Any]:
         """Pings Omada /api/info with self-signed TLS tolerance to verify controller reachability."""
         ctx = ssl._create_unverified_context()
@@ -39,11 +42,14 @@ class OmadaPEPAdapter:
         except Exception as e:
             return {"reachable": False, "error": str(e)}
 
+    # [Function] enforce: handles enforce
     def enforce(self, action: str, target_ip: str, target_mac: str = "00-00-00-00-00-00", reason: str = "") -> Dict[str, Any]:
         """Constructs the Omada API v2 block/rate-limit request (kept dry-run unless explicitly unlocked)."""
+        # Check: if action in ('BLOCK', 'ISOLATE')
         if action in ("BLOCK", "ISOLATE"):
             endpoint = f"/{self.omadac_id}/api/v2/sites/{self.site_id}/cmd/clients/block"
             payload = {"mac": target_mac, "block": True}
+        # Else-if: if action == 'THROTTLE'
         elif action == "THROTTLE":
             endpoint = f"/{self.omadac_id}/api/v2/sites/{self.site_id}/setting/clients/{target_mac}/ratelimit"
             payload = {"mac": target_mac, "upLimit": 128, "downLimit": 128, "enable": True}

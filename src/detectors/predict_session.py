@@ -21,6 +21,7 @@ from src.detectors.process_rules import ProcessRuleEngine
 from src.detectors.ml_anomaly import CLASS_NAMES, predict_hybrid
 
 
+# [Function] main: handles main
 def main():
     """Scores a feature CSV offline using the saved Engine C hybrid ML models."""
     parser = argparse.ArgumentParser(description="Run Engine A + Engine C inference on a captured session")
@@ -28,10 +29,12 @@ def main():
     parser.add_argument("--model-dir", default=os.path.join(PROJECT_ROOT, "data", "models"))
     args = parser.parse_args()
 
+    # Check: if args.input
     if args.input:
         csv_path = args.input
     else:
         files = glob.glob(os.path.join(PROJECT_ROOT, "data", "processed", "feature_matrix_*.csv"))
+        # Check: if not files
         if not files:
             print("[ERROR] No feature_matrix_*.csv found!")
             sys.exit(1)
@@ -81,5 +84,6 @@ def main():
     print("=" * 85)
 
 
+# Check: if __name__ == '__main__'
 if __name__ == "__main__":
     main()

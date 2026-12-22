@@ -17,6 +17,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+# Check: if PROJECT_ROOT not in sys.path
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
@@ -30,8 +31,10 @@ SESSION_SECRET = os.environ.get("OBJ3_SESSION_SECRET", os.urandom(32).hex()).enc
 SESSION_TTL_SEC = 12 * 3600
 
 
+# [Function] _verify_pg_user: handles verify pg user
 def _verify_pg_user(user_id: str, password: str) -> bool:
     """Verifies User ID and PBKDF2-SHA256 password hash against PostgreSQL obj3_dashboard_users."""
+    # Check: if not user_id or not password
     if not user_id or not password:
         return False
     try:
@@ -40,9 +43,11 @@ def _verify_pg_user(user_id: str, password: str) -> bool:
             with conn.cursor() as cur:
                 cur.execute("SELECT password_hash FROM obj3_dashboard_users WHERE user_id = %s;", (user_id,))
                 row = cur.fetchone()
+        # Check: if not row
         if not row:
             return False
         parts = row[0].split("$")
+        # Check: if len(parts) != 3 or parts[0] != 'pbkdf2_sha256'
         if len(parts) != 3 or parts[0] != "pbkdf2_sha256":
             return False
         _, salt, expected_hex = parts
@@ -52,6 +57,7 @@ def _verify_pg_user(user_id: str, password: str) -> bool:
         return False
 
 
+# [Function] _make_session_token: handles make session token
 def _make_session_token(user_id: str) -> str:
     """Creates an HMAC-SHA256 signed session cookie token with a 12-hour TTL."""
     exp = int(time.time()) + SESSION_TTL_SEC
@@ -60,16 +66,20 @@ def _make_session_token(user_id: str) -> str:
     return f"{payload}|{sig}"
 
 
+# [Function] _verify_session_token: handles verify session token
 def _verify_session_token(token: str):
     """Execute _verify_session_token (token) — handles verify session token. Internal helper / entry point."""
     try:
         parts = token.split("|")
+        # Check: if len(parts) != 3
         if len(parts) != 3:
             return None
         user_id, exp_str, sig = parts
+        # Check: if int(exp_str) < int(time.time())
         if int(exp_str) < int(time.time()):
             return None
         expected = hmac.new(SESSION_SECRET, f"{user_id}|{exp_str}".encode("utf-8"), hashlib.sha256).hexdigest()
+        # Check: if hmac.compare_digest(sig, expected)
         if hmac.compare_digest(sig, expected):
             return user_id
     except Exception:
@@ -1103,43 +1113,54 @@ setInterval(loadChains, 5000);
 """
 
 
+# [Function] _classify_app_state: handles classify app state
 def _classify_app_state(row) -> str:
     """Maps the latest audit verdict/action for a station to NORMAL, FAULT, ATTACK, or ABSTAIN."""
+    # Check: if row is None
     if row is None:
         return "ABSTAIN"
     verdict = (row["fused_verdict"] or "").upper()
     action = (row["decision_action"] or "").upper()
+    # Check: if 'ABSTAIN' in verdict or action == 'ABSTAIN'
     if "ABSTAIN" in verdict or action == "ABSTAIN":
         return "ABSTAIN"
+    # Check: if action == 'MAINTENANCE_ALERT' or 'FAULT' in verdict
     if action == "MAINTENANCE_ALERT" or "FAULT" in verdict:
         return "FAULT"
+    # Check: if action in ('THROTTLE', 'ISOLATE', 'BLOCK') or verdict not in ('NORMAL', 'SU...
     if action in ("THROTTLE", "ISOLATE", "BLOCK") or verdict not in ("NORMAL", "SUSPICIOUS_LOW_CONF", ""):
         return "ATTACK"
     return "NORMAL"
 
 
+# [Function] make_handler: handles make handler
 def make_handler(db_path: str):
     """Execute make_handler (db_path) — handles make handler. Called by: federated/fl_http_server.py."""
     store = AuditStore(db_path=db_path)
     explainer = LLMExplainer()
 
+    # [Class] Handler: defines component state and methods
     class Handler(BaseHTTPRequestHandler):
         """Handler component in audit/dashboard_server.py. Internal helper / entry point."""
+        # [Function] log_message: handles log message
         def log_message(self, format, *args):
             """Suppress default BaseHTTPRequestHandler stderr request logging. Internal helper / entry point."""
             pass
 
+        # [Function] _send: handles send
         def _send(self, code: int, body: bytes, ctype: str, extra_headers=None):
             """Serialize and send an HTTP response with status code and headers. Called by: federated/fl_http_server.py."""
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
+            # Check: if extra_headers
             if extra_headers:
                 for k, v in extra_headers.items():
                     self.send_header(k, v)
             self.end_headers()
             self.wfile.write(body)
 
+        # [Function] _redirect: handles redirect
         def _redirect(self, loc: str):
             """Send an HTTP 302 redirect response to the target location. Internal helper / entry point."""
             self.send_response(302)
@@ -1147,9 +1168,11 @@ def make_handler(db_path: str):
             self.send_header("Content-Length", "0")
             self.end_headers()
 
+        # [Function] _current_user: handles current user
         def _current_user(self):
             """Execute Handler._current_user — handles current user. Internal helper / entry point."""
             cookie_hdr = self.headers.get("Cookie", "")
+            # Check: if not cookie_hdr
             if not cookie_hdr:
                 return None
             c = SimpleCookie()
@@ -1157,36 +1180,46 @@ def make_handler(db_path: str):
                 c.load(cookie_hdr)
             except Exception:
                 return None
+            # Check: if 'obj3_session' not in c
             if "obj3_session" not in c:
                 return None
             return _verify_session_token(c["obj3_session"].value)
 
+        # [Function] do_GET: handles do GET
         def do_GET(self):
             """Handle HTTP GET requests for status, pages, and API endpoints. Internal helper / entry point."""
             path, _, _ = self.path.partition("?")
+            # Check: if path == '/login_bg.jpg'
             if path == "/login_bg.jpg":
                 bg_path = os.path.join(os.path.dirname(__file__), "login_bg.jpg")
+                # Check: if os.path.exists(bg_path)
                 if os.path.exists(bg_path):
                     with open(bg_path, "rb") as bf:
                         self._send(200, bf.read(), "image/jpeg")
                 else:
                     self._send(404, b"", "image/jpeg")
                 return
+            # Check: if path == '/logo.png'
             if path == "/logo.png":
                 logo_path = os.path.join(os.path.dirname(__file__), "csrl_logo.png")
+                # Check: if os.path.exists(logo_path)
                 if os.path.exists(logo_path):
                     with open(logo_path, "rb") as lf:
                         self._send(200, lf.read(), "image/png")
                 else:
                     self._send(404, b"", "image/png")
                 return
+            # Check: if path == '/chains'
             if path == "/chains":
+                # Check: if not self._current_user()
                 if not self._current_user():
                     self._redirect("/login")
                     return
                 self._send(200, CHAINS_PAGE.encode("utf-8"), "text/html; charset=utf-8")
                 return
+            # Check: if path == '/login'
             if path == "/login":
+                # Check: if self._current_user()
                 if self._current_user():
                     self._redirect("/")
                     return
@@ -1194,18 +1227,22 @@ def make_handler(db_path: str):
                 return
 
             user = self._current_user()
+            # Check: if path in ('/', '/index.html')
             if path in ("/", "/index.html"):
+                # Check: if not user
                 if not user:
                     self._redirect("/login")
                     return
                 self._send(200, HTML_PAGE.encode("utf-8"), "text/html; charset=utf-8")
                 return
 
+            # Check: if not user
             if not user:
                 self._send(401, b'{"error":"unauthorized"}', "application/json")
                 return
 
             stations = []
+            # Check: if os.path.exists(STATIONS_FILE)
             if os.path.exists(STATIONS_FILE):
                 try:
                     with open(STATIONS_FILE, "r", encoding="utf-8") as f:
@@ -1215,6 +1252,7 @@ def make_handler(db_path: str):
 
             with sqlite3.connect(db_path) as conn:
                 conn.row_factory = sqlite3.Row
+                # Check: if path == '/api/app_states'
                 if path == "/api/app_states":
                     out = []
                     for st in stations:
@@ -1230,12 +1268,15 @@ def make_handler(db_path: str):
                             "state": _classify_app_state(row),
                         })
                     self._send(200, json.dumps(out).encode("utf-8"), "application/json")
+                # Else-if: if path == '/api/recent_windows'
                 elif path == "/api/recent_windows":
                     rows = conn.execute("SELECT window_id, fused_verdict FROM security_events ORDER BY id DESC LIMIT 25").fetchall()
                     self._send(200, json.dumps([dict(r) for r in rows]).encode("utf-8"), "application/json")
+                # Else-if: if path == '/api/feedback'
                 elif path == "/api/feedback":
                     rows = conn.execute("SELECT window_id, system_verdict, analyst_label, note, timestamp_utc FROM analyst_feedback ORDER BY id DESC LIMIT 15").fetchall()
                     self._send(200, json.dumps([dict(r) for r in rows]).encode("utf-8"), "application/json")
+                # Else-if: if path == '/api/explain'
                 elif path == "/api/explain":
                     from urllib.parse import parse_qs
                     _, _, qs_raw = self.path.partition("?")
@@ -1244,6 +1285,7 @@ def make_handler(db_path: str):
                         "SELECT * FROM security_events WHERE window_id=? ORDER BY id DESC LIMIT 1",
                         (wid,),
                     ).fetchone() if wid else conn.execute("SELECT * FROM security_events ORDER BY id DESC LIMIT 1").fetchone()
+                    # Check: if not row
                     if not row:
                         self._send(404, b'{"error":"window not found"}', "application/json")
                     else:
@@ -1262,6 +1304,7 @@ def make_handler(db_path: str):
                             "layer3_4": json.loads(row["layer3_4_json"] or "{}"),
                         }
                         self._send(200, json.dumps(explainer.explain_event(ev)).encode("utf-8"), "application/json")
+                # Else-if: if path == '/api/incident_chains'
                 elif path == "/api/incident_chains":
                     rows = conn.execute(
                         "SELECT timestamp_utc, vgw_id, source_id, fused_verdict, fused_risk, trust_score, "
@@ -1283,6 +1326,7 @@ def make_handler(db_path: str):
                         cid = r["incident_chain_id"] or "NONE"
                         l2_obj = json.loads(r["layer2_json"] or "{}")
                         conf = float((l2_obj.get("engine_c") or {}).get("confidence", 0.0))
+                        # Check: if idx_r == 0
                         if idx_r == 0:
                             latest_threat = round(risk, 4)
                             latest_conf = round(conf, 4)
@@ -1300,6 +1344,7 @@ def make_handler(db_path: str):
                         })
                         vn["_sources"].add(src_id)
                         vn["_events"] += 1
+                        # Check: if is_threat
                         if is_threat:
                             vn["_threats"] += 1
                         vn["info"]["Sources"] = len(vn["_sources"])
@@ -1312,6 +1357,7 @@ def make_handler(db_path: str):
                             "info": {"Gateway": vgw, "Latest Verdict": verd, "Trust": round(trust, 2), "Threat Score": round(risk, 2), "Events": 0}
                         })
                         sn["_events"] += 1
+                        # Check: if is_threat
                         if is_threat:
                             sn["_threats"] += 1
                         sn["info"]["Events"] = sn["_events"]
@@ -1339,12 +1385,15 @@ def make_handler(db_path: str):
 
                         for u, v in [(f"v:{vgw}", f"s:{src_id}"), (f"s:{src_id}", f"d:{verd}"), (f"d:{verd}", f"a:{act}")]:
                             ek = (u, v)
+                            # Check: if ek not in edges
                             if ek not in edges:
                                 edges[ek] = {"from": u, "to": v, "count": 0, "is_threat": is_threat}
                             edges[ek]["count"] += 1
                             edges[ek]["is_threat"] = edges[ek]["is_threat"] or is_threat
 
+                        # Check: if cid != 'NONE'
                         if cid != "NONE":
+                            # Check: if cid not in chains_map
                             if cid not in chains_map:
                                 l34 = json.loads(r["layer3_4_json"] or "{}")
                                 chains_map[cid] = {
@@ -1371,18 +1420,22 @@ def make_handler(db_path: str):
                         },
                     }
                     self._send(200, json.dumps(payload).encode("utf-8"), "application/json")
+                # Else-if: if path == '/api/summary'
                 elif path == "/api/summary":
                     self._send(200, json.dumps(store.get_summary()).encode("utf-8"), "application/json")
                 else:
                     self._send(404, b'{"error":"not found"}', "application/json")
 
+        # [Function] do_POST: handles do POST
         def do_POST(self):
             """Handle HTTP POST requests and dispatch JSON payloads. Internal helper / entry point."""
+            # Check: if self.path == '/api/login'
             if self.path == "/api/login":
                 length = int(self.headers.get("Content-Length", 0))
                 payload = json.loads(self.rfile.read(length).decode("utf-8"))
                 uid = str(payload.get("user_id", "")).strip()
                 pwd = str(payload.get("password", ""))
+                # Check: if _verify_pg_user(uid, pwd)
                 if _verify_pg_user(uid, pwd):
                     tok = _make_session_token(uid)
                     self._send(
@@ -1395,6 +1448,7 @@ def make_handler(db_path: str):
                     self._send(401, b'{"ok":false,"error":"Invalid User ID or Password"}', "application/json")
                 return
 
+            # Check: if self.path == '/api/logout'
             if self.path == "/api/logout":
                 self._send(
                     200,
@@ -1404,10 +1458,12 @@ def make_handler(db_path: str):
                 )
                 return
 
+            # Check: if not self._current_user()
             if not self._current_user():
                 self._send(401, b'{"error":"unauthorized"}', "application/json")
                 return
 
+            # Check: if self.path == '/api/feedback'
             if self.path == "/api/feedback":
                 length = int(self.headers.get("Content-Length", 0))
                 payload = json.loads(self.rfile.read(length).decode("utf-8"))
@@ -1417,6 +1473,7 @@ def make_handler(db_path: str):
                     analyst_label=payload.get("analyst_label", "ABSTAIN_REVIEW"),
                     note=payload.get("note", ""),
                 )
+                # Check: if payload.get('analyst_label') == 'APPROVE_L2_ACTION' and payload.get('window...
                 if payload.get("analyst_label") == "APPROVE_L2_ACTION" and payload.get("window_id"):
                     try:
                         import psycopg2
@@ -1433,6 +1490,7 @@ def make_handler(db_path: str):
     return Handler
 
 
+# [Function] main: handles main
 def main():
     """CLI entry point for audit/dashboard_server.py. Called by: detectors/ml_anomaly.py, detectors/predict_session.py, detectors/process_rules.py, eval_agent_ablation.py."""
     parser = argparse.ArgumentParser()
@@ -1447,5 +1505,6 @@ def main():
     srv.serve_forever()
 
 
+# Check: if __name__ == '__main__'
 if __name__ == "__main__":
     main()

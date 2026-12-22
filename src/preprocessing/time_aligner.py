@@ -15,17 +15,21 @@ from .event_schema import UnifiedEvent
 from .pcap_parser import PcapParser
 
 
+# [Class] TimeAligner: defines component state and methods
 class TimeAligner:
     """Aligns cyber packet events and physical sensor readings into fixed 1.0s windows."""
+    # [Function] __init__: handles init  
     def __init__(self, window_size_sec: float = 1.0):
         """Initialize TimeAligner state, configuration, and runtime dependencies. Called by: federated/fl_http_client.py, federated/fl_http_server.py, federated/fl_model.py."""
         self.window_size = window_size_sec
 
+    # [Function] parse_telemetry: handles parse telemetry
     def parse_telemetry(self, telemetry_path: str, run_id: str) -> List[UnifiedEvent]:
         """Converts raw JSONL telemetry records into UnifiedEvent schema."""
         events = []
         with open(telemetry_path, "r", encoding="utf-8") as f:
             for idx, line in enumerate(f):
+                # Check: if not line.strip()
                 if not line.strip():
                     continue
                 record = json.loads(line)
@@ -50,6 +54,7 @@ class TimeAligner:
                 events.append(evt)
         return events
 
+    # [Function] parse_network_packets: handles parse network packets
     def parse_network_packets(self, pcap_path: str, run_id: str) -> List[UnifiedEvent]:
         """Converts raw PCAP packets (including ARP and DNS metadata) into UnifiedEvent schema."""
         parser = PcapParser(pcap_path)
@@ -60,16 +65,20 @@ class TimeAligner:
             dest_p = p["dst_port"]
             src_p = p["src_port"]
             dev_id = "network_gateway"
+            # Check: if dest_p == '1883' or src_p == '1883'
             if dest_p == "1883" or src_p == "1883":
                 stage = "neutralization_or_mineralization"
+            # Else-if: if dest_p == '5683' or src_p == '5683'
             elif dest_p == "5683" or src_p == "5683":
                 stage = "intake_storage"
+            # Else-if: if dest_p in ('8000', '8081', '8090') or src_p in ('8000', '8081', '8090')
             elif dest_p in ("8000", "8081", "8090") or src_p in ("8000", "8081", "8090"):
                 stage = "filtration"
             else:
                 stage = "general_network"
 
             raw_ref = f"frame_{p['frame_number']}"
+            # Check: if p['protocol'] in ('ARP', 'DNS')
             if p["protocol"] in ("ARP", "DNS"):
                 meta = {
                     "frame": p["frame_number"],
@@ -102,8 +111,10 @@ class TimeAligner:
         return events
 
     @staticmethod
+    # [Function] _parse_meta: handles parse meta
     def _parse_meta(raw_ref: Any) -> Dict[str, Any]:
         """Execute TimeAligner._parse_meta (raw_ref) — handles parse meta. Internal helper / entry point."""
+        # Check: if isinstance(raw_ref, str) and raw_ref.startswith('{')
         if isinstance(raw_ref, str) and raw_ref.startswith("{"):
             try:
                 return json.loads(raw_ref)
@@ -111,6 +122,7 @@ class TimeAligner:
                 return {}
         return {}
 
+    # [Function] align_and_window: handles align and window
     def align_and_window(
         self,
         pcap_events: List[UnifiedEvent],
@@ -124,6 +136,7 @@ class TimeAligner:
         all_events = pcap_events + telemetry_events
         all_events.sort(key=lambda x: x.timestamp_utc)
 
+        # Check: if not all_events
         if not all_events:
             return [], pd.DataFrame()
 
@@ -158,27 +171,35 @@ class TimeAligner:
                 proto_counts[p.protocol] += 1
                 meta = self._parse_meta(p.raw_reference)
 
+                # Check: if p.protocol == 'ARP'
                 if p.protocol == "ARP":
                     arp_ip = meta.get("arp_src_ip", "")
                     arp_mac = meta.get("arp_src_mac", "")
+                    # Check: if arp_ip and arp_mac and (arp_ip != '0.0.0.0')
                     if arp_ip and arp_mac and arp_ip != "0.0.0.0":
+                        # Check: if ip_mac_history[arp_ip] and arp_mac not in ip_mac_history[arp_ip]
                         if ip_mac_history[arp_ip] and arp_mac not in ip_mac_history[arp_ip]:
                             mac_ip_mismatch_count += 1
                         ip_mac_history[arp_ip].add(arp_mac)
 
+                # Else-if: if p.protocol == 'DNS'
                 elif p.protocol == "DNS":
                     dns_id = meta.get("dns_id", "")
                     qry = meta.get("dns_qry_name", "")
                     is_resp = bool(meta.get("dns_is_response", False))
                     dns_a = meta.get("dns_a", "")
+                    # Check: if not is_resp
                     if not is_resp:
+                        # Check: if dns_id or qry
                         if dns_id or qry:
                             seen_dns_queries.add((dns_id, qry))
                     else:
                         unsolicited = (dns_id, qry) not in seen_dns_queries
                         conflicting = bool(qry and dns_a and dns_answers_history[qry] and dns_a not in dns_answers_history[qry])
+                        # Check: if unsolicited or conflicting
                         if unsolicited or conflicting:
                             dns_anomaly_count += 1
+                        # Check: if qry and dns_a
                         if qry and dns_a:
                             dns_answers_history[qry].add(dns_a)
 
@@ -187,8 +208,10 @@ class TimeAligner:
             devices_present = list(set(e.device_id for e in w_telem))
 
             quality = "VALID"
+            # Check: if pkt_count > 0 and len(w_telem) == 0
             if pkt_count > 0 and len(w_telem) == 0:
                 quality = "NETWORK_ONLY"
+            # Else-if: if pkt_count == 0 and len(w_telem) > 0
             elif pkt_count == 0 and len(w_telem) > 0:
                 quality = "TELEMETRY_ONLY"
 

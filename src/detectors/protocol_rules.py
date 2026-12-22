@@ -15,8 +15,10 @@ node-count budgets + EWMA of clean baseline traffic.
 from typing import Dict, Any, List, Optional
 
 
+# [Class] ProtocolRuleEngine: defines component state and methods
 class ProtocolRuleEngine:
     """Engine B: Evaluates L2 ARP/DNS integrity and auto-calibrated volumetric DoS thresholds."""
+    # [Function] __init__: handles init  
     def __init__(
         self,
         arp_rate_threshold: float = 20.0,
@@ -50,6 +52,7 @@ class ProtocolRuleEngine:
         self.ewma_arp_rate: Optional[float] = None
         self.last_recalibration_reason: str = "INIT"
 
+    # [Function] _compute_floors: handles compute floors
     def _compute_floors(self, n_nodes: int):
         """Computes minimum safe pkt/byte/ARP thresholds scaled by active node count."""
         n = max(1, int(n_nodes))
@@ -59,6 +62,7 @@ class ProtocolRuleEngine:
             self.base_arp_overhead + self.per_node_arp_budget * n,
         )
 
+    # [Function] _recalibrate: handles recalibrate
     def _recalibrate(
         self,
         n_nodes: int,
@@ -73,17 +77,22 @@ class ProtocolRuleEngine:
         n = max(1, int(n_nodes))
         recalibrated = False
 
+        # Check: if self.active_node_count is None
         if self.active_node_count is None:
             self.active_node_count = n
             self.warmup_remaining = 3
             self.last_recalibration_reason = f"INITIAL_NODES_{n}"
             recalibrated = True
+        # Else-if: if n != self.active_node_count
         elif n != self.active_node_count:
             ratio = float(n) / float(max(1, self.active_node_count))
+            # Check: if self.ewma_pkt_rate is not None
             if self.ewma_pkt_rate is not None:
                 self.ewma_pkt_rate *= ratio
+            # Check: if self.ewma_byte_rate is not None
             if self.ewma_byte_rate is not None:
                 self.ewma_byte_rate *= ratio
+            # Check: if self.ewma_arp_rate is not None
             if self.ewma_arp_rate is not None:
                 self.ewma_arp_rate *= ratio
             self.last_recalibration_reason = f"NODE_COUNT_{self.active_node_count}->{n}"
@@ -101,6 +110,7 @@ class ProtocolRuleEngine:
         # Only adapt EWMA on clean windows (never absorb L2 spoofing or extreme floods)
         is_clean_l2 = (mac_mismatch == 0 and dns_anom_rate == 0.0)
         not_microburst = not (pkt_rate > 200.0 and 0.0 < iat_mean_ms < 2.0)
+        # Check: if self.warmup_remaining > 0
         if self.warmup_remaining > 0:
             within_bounds = (pkt_rate < cur_pkt_thresh * 3.0 and byte_rate < cur_byte_thresh * 3.0 and arp_rate < cur_arp_thresh * 3.0)
             alpha = 0.35
@@ -108,7 +118,9 @@ class ProtocolRuleEngine:
             within_bounds = (pkt_rate < cur_pkt_thresh and byte_rate < cur_byte_thresh and arp_rate < cur_arp_thresh)
             alpha = 0.05
 
+        # Check: if is_clean_l2 and not_microburst and within_bounds
         if is_clean_l2 and not_microburst and within_bounds:
+            # Check: if self.ewma_pkt_rate is None
             if self.ewma_pkt_rate is None:
                 self.ewma_pkt_rate = pkt_rate
                 self.ewma_byte_rate = byte_rate
@@ -117,6 +129,7 @@ class ProtocolRuleEngine:
                 self.ewma_pkt_rate = (1.0 - alpha) * self.ewma_pkt_rate + alpha * pkt_rate
                 self.ewma_byte_rate = (1.0 - alpha) * self.ewma_byte_rate + alpha * byte_rate
                 self.ewma_arp_rate = (1.0 - alpha) * self.ewma_arp_rate + alpha * arp_rate
+            # Check: if self.warmup_remaining > 0
             if self.warmup_remaining > 0:
                 self.warmup_remaining -= 1
 
@@ -125,6 +138,7 @@ class ProtocolRuleEngine:
         self.arp_rate_threshold = round(max(floor_arp, (self.ewma_arp_rate or 0.0) * 2.5), 2)
         return recalibrated
 
+    # [Function] evaluate_row: handles evaluate row
     def evaluate_row(self, row: Dict[str, Any]) -> Dict[str, Any]:
         """Auto-calibrates thresholds if enabled, then checks ARP, DNS, and volumetric DoS rules."""
         triggered: List[str] = []
@@ -138,6 +152,7 @@ class ProtocolRuleEngine:
         iat_mean_ms = float(row.get("iat_mean_ms", 0.0))
 
         recalibrated = False
+        # Check: if self.auto_calibrate and 'active_node_count' in row
         if self.auto_calibrate and "active_node_count" in row:
             recalibrated = self._recalibrate(
                 n_nodes=int(row.get("active_node_count", 1)),
@@ -153,6 +168,7 @@ class ProtocolRuleEngine:
         if mac_mismatch >= 1:
             triggered.append("L2_MAC_IP_MISMATCH")
             severity = max(severity, 0.95)
+        # Check: if arp_rate >= self.arp_rate_threshold
         if arp_rate >= self.arp_rate_threshold:
             triggered.append("L2_ARP_FLOOD")
             severity = max(severity, 0.85)
@@ -166,12 +182,15 @@ class ProtocolRuleEngine:
         if pkt_rate >= self.pkt_rate_dos_threshold or byte_rate >= self.byte_rate_dos_threshold:
             triggered.append("VOLUMETRIC_DOS_BURST")
             severity = max(severity, 0.90)
+        # Check: if pkt_rate > 200.0 and 0.0 < iat_mean_ms < 2.0
         if pkt_rate > 200.0 and 0.0 < iat_mean_ms < 2.0:
             triggered.append("MICROBURST_LOW_IAT")
             severity = max(severity, 0.75)
 
+        # Check: if 'L2_MAC_IP_MISMATCH' in triggered or 'DNS_UNSOLICITED_OR_CONFLICT' in trigg...
         if "L2_MAC_IP_MISMATCH" in triggered or "DNS_UNSOLICITED_OR_CONFLICT" in triggered or "L2_ARP_FLOOD" in triggered:
             state = "L2_DNS_MITM_DETECTED"
+        # Else-if: if 'VOLUMETRIC_DOS_BURST' in triggered or 'MICROBURST_LOW_IAT' in triggered
         elif "VOLUMETRIC_DOS_BURST" in triggered or "MICROBURST_LOW_IAT" in triggered:
             state = "DOS_BURST_DETECTED"
         else:

@@ -11,18 +11,22 @@ from dataclasses import dataclass
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
 
+# [Function] _load_dotenv: handles load dotenv
 def _load_dotenv(env_path: str) -> None:
     """Lightweight .env loader (no external dependency required)."""
+    # Check: if not os.path.exists(env_path)
     if not os.path.exists(env_path):
         return
     with open(env_path, "r", encoding="utf-8") as f:
         for raw in f:
             line = raw.strip()
+            # Check: if not line or line.startswith('#') or '=' not in line
             if not line or line.startswith("#") or "=" not in line:
                 continue
             k, _, v = line.partition("=")
             k = k.strip()
             v = v.strip().strip('"').strip("'")
+            # Check: if k and k not in os.environ
             if k and k not in os.environ:
                 os.environ[k] = v
 
@@ -30,6 +34,7 @@ def _load_dotenv(env_path: str) -> None:
 _load_dotenv(os.path.join(PROJECT_ROOT, ".env"))
 
 
+# [Function] detect_default_iface: handles detect default iface
 def detect_default_iface(fallback: str = "eno1") -> str:
     """Auto-detects the default-route network interface on Linux."""
     try:
@@ -37,6 +42,7 @@ def detect_default_iface(fallback: str = "eno1") -> str:
             ["ip", "route", "show", "default"], text=True, stderr=subprocess.DEVNULL, timeout=2
         )
         parts = out.strip().split()
+        # Check: if 'dev' in parts
         if "dev" in parts:
             return parts[parts.index("dev") + 1]
     except Exception:
@@ -44,14 +50,17 @@ def detect_default_iface(fallback: str = "eno1") -> str:
     return fallback
 
 
+# [Function] _as_bool: handles as bool
 def _as_bool(val: str, default: bool = False) -> bool:
     """Execute _as_bool (val, default) — handles as bool. Internal helper / entry point."""
+    # Check: if val is None
     if val is None:
         return default
     return val.strip().lower() in ("1", "true", "yes", "y", "on")
 
 
 @dataclass
+# [Class] Obj3Config: defines component state and methods
 class Obj3Config:
     """Obj3Config component in config.py. Internal helper / entry point."""
     project_root: str = PROJECT_ROOT

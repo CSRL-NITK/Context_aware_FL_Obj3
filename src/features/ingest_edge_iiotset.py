@@ -49,6 +49,7 @@ EDGE_PCAPS = [
 ]
 
 
+# [Function] main: handles main
 def main():
     """Ingests Edge-IIoTset SQLi/Backdoor/PortScan flows into the unified feature schema."""
     rng = np.random.default_rng(123)
@@ -61,6 +62,7 @@ def main():
     dfs = [df_v2]
     for rel_path, label, tag, max_pkts in EDGE_PCAPS:
         fpath = os.path.join(EDGE_ROOT, rel_path)
+        # Check: if not os.path.exists(fpath)
         if not os.path.exists(fpath):
             print(f"[WARN] Missing {fpath}")
             continue
@@ -76,5 +78,6 @@ def main():
     print(merged["label"].value_counts().sort_index())
 
 
+# Check: if __name__ == '__main__'
 if __name__ == "__main__":
     main()
