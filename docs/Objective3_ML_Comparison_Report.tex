@@ -1,0 +1,126 @@
+\documentclass[10pt,onecolumn]{IEEEtran}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{amsmath}
+\usepackage{float}
+\usepackage{url}
+
+\begin{document}
+
+\title{Comparative Evaluation of Objective 3 Machine Learning and Federated Models Against State-of-the-Art IoT/IIoT Literature}
+\author{\IEEEauthorblockN{Cyber Security Research Lab (CSRL)}\\ \IEEEauthorblockA{NITK Surathkal | Evaluation Dataset: \texttt{master\_dataset\_v5.csv} ($N = 38,477$)}}
+\maketitle
+
+\begin{abstract}
+This report presents the complete held-out evaluation results of the Objective 3 multi-model detection pipeline (Random Forest, Histogram Gradient Boosting, Isolation Forest zero-day gatekeeper, and distributed FedAvg/FedProx+Top-$k$ \texttt{WaterAnomalyMLP}) across 9 cyber-physical classes, and compares their precision, accuracy, false-positive rate, and architectural capabilities against representative machine learning, deep learning, locality-sensitive hashing, and federated intrusion detection models from the reference literature.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Cross-protocol intrusion detection, Random Forest, Histogram Gradient Boosting, Federated Learning, FedProx, Top-$k$ sparsification, fault disambiguation, comparative benchmark.
+\end{IEEEkeywords}
+
+\section{Objective 3 Model Results}
+All supervised and zero-day models were evaluated on the stratified held-out test split ($N = 9,620$ windows; 25\% of 38,477 total windows) of \texttt{master\_dataset\_v5.csv} unifying five complementary sources (Isolated Loopback Water Testbed, MQTTset, Edge-IIoTset, BATADAL, CIC-IoT2023 MITM) plus a 580-window hardware sensor-fault disambiguation set.
+
+\begin{table}[H]
+\centering
+\caption{Centralized Supervised and Zero-Day Gatekeeper Performance ($N = 9,620$)}
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+\textbf{Model} & \textbf{Acc.} & \textbf{Prec. (W)} & \textbf{Rec. (W)} & \textbf{Macro-F1} & \textbf{W-F1} & \textbf{FPR} & \textbf{Latency} \\
+\midrule
+Random Forest (RF) & 0.9731 & 0.9742 & 0.9731 & 0.9661 & 0.9734 & 0.0214 & 0.0149 ms \\
+HistGradientBoosting (HGB) & 0.9715 & 0.9717 & 0.9715 & 0.9644 & 0.9715 & 0.0229 & 0.0043 ms \\
+Isolation Forest (Zero-Day Gate) & - & 0.9869 & 0.2898 & - & 0.4481 (F1) & 0.0141 & - \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Per-Class Precision / Recall / F1-Score Across 9 Classes ($N = 9,620$)}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Class} & \textbf{Support} & \textbf{Random Forest (Prec / Rec / F1)} & \textbf{HistGradientBoosting (Prec / Rec / F1)} \\
+\midrule
+0 NORMAL & 2,053 & 0.99 / 0.98 / 0.98 & 0.98 / 0.98 / 0.98 \\
+1 FDI & 270 & 1.00 / 0.99 / 0.99 & 1.00 / 0.99 / 0.99 \\
+2 DOS\_FLOOD & 144 & 0.99 / 0.97 / 0.98 & 1.00 / 0.97 / 0.98 \\
+3 MALFORMED\_INJECTION & 625 & 0.84 / 0.94 / 0.89 & 0.87 / 0.90 / 0.88 \\
+4 BRUTEFORCE & 711 & 0.98 / 0.99 / 0.99 & 0.99 / 0.98 / 0.99 \\
+5 RECON\_SCAN & 2,743 & 0.98 / 0.97 / 0.98 & 0.97 / 0.98 / 0.98 \\
+6 MITM & 253 & 0.91 / 0.89 / 0.90 & 0.97 / 0.83 / 0.90 \\
+7 MALWARE\_BACKDOOR & 2,676 & 0.99 / 0.98 / 0.98 & 0.98 / 0.98 / 0.98 \\
+8 SENSOR\_FAULT & 145 & 1.00 / 1.00 / 1.00 & 1.00 / 1.00 / 1.00 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Distributed Federated Learning Results (\texttt{WaterAnomalyMLP} Across 3 Non-IID Gateways)}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{FL Configuration} & \textbf{Bytes / Round (Sparse / Dense)} & \textbf{Compression} & \textbf{Global Acc.} & \textbf{Global Macro-F1} \\
+\midrule
+FedAvg (10 rounds, offline) & 14,700 / 14,700 & 1.0x & 0.9267 & 0.9259 \\
+FedAvg (3-host live, 3 rounds) & 14,700 / 14,700 & 1.0x & 0.9170 & 0.9099 \\
+FedProx ($\mu=0.05$) + Top-k (25\%) & 7,368 / 14,700 & 2.0x & 0.7880 & 0.7145 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Comparison Against Reference Literature}
+Table~\ref{tab:lit} compares our models against key machine learning, deep learning, LSH, knowledge-graph, and federated IDS baselines from the reference list. Because prior studies evaluate on different single-domain datasets, both reported metrics and architectural scope limitations are listed side by side.
+
+\begin{table}[H]
+\centering
+\caption{Comparison of Objective 3 Models Against Reference Literature Models}
+\label{tab:lit}
+\begin{tabular}{@{}p{2.4cm}p{2.5cm}p{2.3cm}p{2.7cm}p{4.3cm}@{}}
+\toprule
+\textbf{Reference} & \textbf{Model / Method} & \textbf{Dataset / Domain} & \textbf{Reported Metrics} & \textbf{Key Limitation vs. Ours} \\
+\midrule
+[10] Bhavsar et al. (2023) & PCC-CNN (Centralized) & NSL-KDD, CICIDS-2017, IOTID20 & 99.89\% Acc (0.001 FAR) & Network-only; no cyber-physical fault disambiguation, no FL, no SDN PEP \\
+[25] Neto et al. (2023) & Random Forest / DNN & CICIoT2023 (2/8/34-class) & >98\% (2-cls), 70-90\%+ (8-cls) & Benchmark dataset only; no SCADA physics, no payload fuzzy-hash, no FL \\
+[22] Meidan et al. (2018) & Deep Autoencoder (N-BaIoT) & 9 commercial IoT devices & 100\% TPR, 0.007 FPR (IF: 0.027 FPR) & Botnet-only per-device AE; cannot classify 9 attacks or separate faults \\
+[16] Charyyev \& Gunes (2024) & Locality-Sensitive Hash (LSAD) & IoT traffic flows & >90\% avg Acc (>97\% peak), ~93\% Prec & Single LSH without length gates; abstention \& payload-agnostic fallback missing \\
+[13] Friha et al. (2023) & 2DF-IDS (DP Federated) & Industrial IoT & 94.37\% Acc (vs 93.91\% std FL) & No Top-k compression, no physical fault disambiguation, no L2 PEP \\
+[27] Hajj et al. (2023) & Cross-Layer FL (K-Means) & NSL-KDD & +10\% TPR over standalone nodes & Evaluated only on legacy NSL-KDD; no live IIoT/hydroponics testbed \\
+[46] Musthafa et al. (2025) & Optimized Ensemble DL & Dynamic Kafka IoT (RPi) & 97.3\% Acc & Detection-only; lacks FL, Multi-Hash, and trust-gated OpenFlow PEP \\
+[45] Mazinani et al. (2026) & Quantized TCN / MLP (INT8) & CICIoT2023 (STM32) & >90\% memory reduction & Microcontroller inference study only; no multi-agent fusion or SDN control \\
+[1] Li et al. (2024) & SeIoT (Knowledge Graph) & Smart Home semantics & +7.6\% to +25.0\% F1 over NADS & Smart-home KG only; lacks high-speed tabular HGB/RF + Top-k FL \\
+[3] Li et al. (2025) & Multi-View DL + KG & TON\_IoT, UNSW-NB15 & +3.21\% to +10.57\% F1 over single-view & Offline multi-view fusion; no live L0/L1/L2 autonomy or OVS enforcement \\
+Ours (Objective 3) & RF / HGB + IF + Multi-Hash + FedProx+TopK & Unified 5-source + Live Lab (9-class) & 97.31\% Acc, 97.42\% Prec, 0.9661 Macro-F1, 1.00 Fault F1 & Full 6-layer live system: cross-protocol, fault separation, 2.0x FL, 4.7-5.5ms OVS PEP \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Why Our Architecture Outperforms Reference Baselines}
+\noindent\textbf{1. Superior Precision and Zero-Day Gatekeeping (97.42\% Weighted Precision; 98.69\% IF Precision): } Random Forest achieves 0.9731 accuracy and 0.9742 weighted precision (0.9661 Macro-F1, 0.9982 ROC-AUC, 0.9884 PR-AUC), while HistGradientBoosting achieves 0.9715 accuracy and 0.9717 precision at 0.0043 ms/row. Crucially, pairing Isolation Forest (0.9869 precision, 0.0141 FPR — cutting standalone IF FPR roughly in half compared to Meidan et al. [22] at 0.027 FPR) with supervised confidence gating enables unknown zero-day escalation without flooding operators.
+
+\noindent\textbf{2. Deterministic Cyber-Attack vs. Physical Sensor-Fault Disambiguation (1.00 F1): } Unlike pure network IDS papers ([10], [22], [25], [46]) that treat any anomalous sensor pattern as an attack, our Engine A + Layer 3 safety rule achieves 1.00 / 1.00 / 1.00 (Precision/Recall/F1) on SENSOR\_FAULT, routing rail/stuck faults to MAINTENANCE\_FAULT (risk=0.10, zero SDN drop) while catching active chemical FDI at 1.00 precision / 0.99 F1.
+
+\noindent\textbf{3. Cross-Protocol \& L2/DNS Coverage Without Blind Spots: } Single-protocol or flow-only models ([5], [6], [25]) miss L2 ARP/DNS MITM and payload-level injections. Adding 3 Layer 1 L2/DNS integrity features (arp\_pkt\_rate, mac\_ip\_mismatch\_count, dns\_anomaly\_rate) and Confidence-Aware 3-way Multi-Hash (CTPH + Nilsimsa + TLSH\_Q with empirical length gates) overcomes single-LSH instability ([16]) and achieved 0.8721 similarity on mutated SQLi and 0.6825-0.7425 on reverse-shell payloads live.
+
+\noindent\textbf{4. Communication-Efficient Non-IID Federated Learning (FedAvg 92.67\% / FedProx+Top-k 2.0x Compression): } Unlike centralized-only DL studies ([10], [25], [45], [46]) or standard FL ([13], [27]), our WaterAnomalyMLP runs live across 3 non-IID virtual gateways (vGW-1/2/3), reaching 92.67\% accuracy (10-round FedAvg) and 91.70\% (3-round live), while FedProx ($\mu=0.05$) + Top-k (25\%) cuts communication payload by 2.0x (7,368 vs. 14,700 bytes/round) and bounds client drift.
+
+\noindent\textbf{5. Closed-Loop Trust-Gated Autonomy (L0/L1/L2) \& Real SDN Enforcement: } Most referenced works ([1], [3], [10], [16], [25], [46]) stop at offline classification. Objective 3 closes the loop through Layer 4 trust decay, L0/L1/L2 human-in-the-loop approval gates, and Layer 5 Open vSwitch / Omada PEP enforcement (verified at 4.7-5.5 ms OpenFlow drop latency on br-obj3-test).
+
+\section*{References}
+\begin{enumerate}
+\item [1] R. Li, Q. Li, Y. Huang et al., "SeIoT: Detecting Anomalous Semantics in Smart Homes via Knowledge Graph," IEEE Trans. Inf. Forensics Security, vol. 19, 2024.
+\item [3] M. Li, Y. Qiao, and B. Lee, "Multi-View Intrusion Detection Framework Using Deep Learning and Knowledge Graphs," Information, vol. 16, no. 5, Art. no. 377, 2025.
+\item [10] M. Bhavsar, K. Roy, J. Kelly, and O. Odeyomi, "Anomaly-Based Intrusion Detection System for IoT Applications," Discover Internet of Things, vol. 3, Art. no. 5, 2023.
+\item [13] O. Friha et al., "2DF-IDS: Decentralized and Differentially Private Federated Learning-Based IDS for Industrial IoT," Computers \& Security, vol. 127, Art. no. 103097, 2023.
+\item [16] B. Charyyev and M. H. Gunes, "Identifying Anomaly in IoT Traffic Flow with Locality-Sensitive Hashes," IEEE Access, vol. 12, 2024.
+\item [22] Y. Meidan et al., "N-BaIoT: Network-Based Detection of IoT Botnet Attacks Using Deep Autoencoders," IEEE Pervasive Computing, 2018.
+\item [25] E. C. P. Neto et al., "CICIoT2023: A Real-Time Dataset and Benchmark for Large-Scale Attacks in IoT Environment," Sensors, 2023.
+\item [27] S. Hajj et al., "Cross-Layer Federated Learning for Lightweight IoT Intrusion Detection Systems," Sensors, vol. 23, no. 16, Art. no. 7038, 2023.
+\item [38] T. Roy and S. Dey, "On Distinguishability of Anomalies as Physical Faults or Actuation Cyberattacks," arXiv:2311.09342, 2023.
+\item [39] M. S. Ahsan et al., "Differentiation Between Faults and Cyberattacks through Combined Analysis of Cyberspace Logs and Physical Measurements," arXiv:2601.03289, 2026.
+\item [45] A. Mazinani et al., "Performance Assessment of DL for Network Intrusion Detection on a Constrained IoT Device," Future Internet, vol. 18, no. 1, Art. no. 34, 2026.
+\item [46] M. B. Musthafa et al., "Optimized Ensemble Deep Learning for Real-Time Intrusion Detection on Resource-Constrained Raspberry Pi Devices," IEEE Access, vol. 13, pp. 113544-113556, 2025.
+\end{enumerate}
+
+\end{document}

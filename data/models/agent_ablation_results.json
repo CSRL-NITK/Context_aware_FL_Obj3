@@ -1,0 +1,55 @@
+{
+  "num_windows": 2260,
+  "configs": {
+    "Full System (All Agents ON)": {
+      "accuracy_3class": 90.58,
+      "macro_f1_3class": 0.7074,
+      "attack_precision": 96.31,
+      "attack_recall": 91.36,
+      "attack_f1": 0.9377,
+      "false_positive_rate": 10.97,
+      "fault_disambig_acc": 25.64,
+      "latency_ms_per_win": 39.648
+    },
+    "Without Physical Agent (Engine A OFF)": {
+      "accuracy_3class": 91.11,
+      "macro_f1_3class": 0.6032,
+      "attack_precision": 96.38,
+      "attack_recall": 93.23,
+      "attack_f1": 0.9478,
+      "false_positive_rate": 10.97,
+      "fault_disambig_acc": 0.0,
+      "latency_ms_per_win": 38.925
+    },
+    "Without Network Agent (Engine B OFF)": {
+      "accuracy_3class": 90.8,
+      "macro_f1_3class": 0.7096,
+      "attack_precision": 96.6,
+      "attack_recall": 91.36,
+      "attack_f1": 0.9391,
+      "false_positive_rate": 10.05,
+      "fault_disambig_acc": 25.64,
+      "latency_ms_per_win": 41.161
+    },
+    "Without App/ML Agent (Engine C OFF)": {
+      "accuracy_3class": 24.38,
+      "macro_f1_3class": 0.2464,
+      "attack_precision": 69.07,
+      "attack_recall": 3.91,
+      "attack_f1": 0.074,
+      "false_positive_rate": 5.48,
+      "fault_disambig_acc": 25.64,
+      "latency_ms_per_win": 40.658
+    },
+    "Without Layer 3 Fusion/Disambig": {
+      "accuracy_3class": 93.81,
+      "macro_f1_3class": 0.632,
+      "attack_precision": 94.76,
+      "attack_recall": 97.2,
+      "attack_f1": 0.9597,
+      "false_positive_rate": 16.82,
+      "fault_disambig_acc": 0.0,
+      "latency_ms_per_win": 44.291
+    }
+  }
+}

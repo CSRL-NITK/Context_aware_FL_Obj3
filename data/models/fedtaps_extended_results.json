@@ -1,0 +1,304 @@
+{
+  "multi_seed": {
+    "IID": {
+      "FedAvg": {
+        "acc_mean": 92.36,
+        "acc_std": 0.18,
+        "f1_mean": 0.9174,
+        "f1_std": 0.0011
+      },
+      "FedProx+EF-TopK": {
+        "acc_mean": 88.44,
+        "acc_std": 1.75,
+        "f1_mean": 0.8643,
+        "f1_std": 0.0227
+      },
+      "FedSparQ-style": {
+        "acc_mean": 87.19,
+        "acc_std": 0.18,
+        "f1_mean": 0.8474,
+        "f1_std": 0.0023
+      },
+      "FedTAPS (Ours)": {
+        "acc_mean": 91.24,
+        "acc_std": 1.08,
+        "f1_mean": 0.9019,
+        "f1_std": 0.0133
+      }
+    },
+    "Non-IID (alpha=0.5)": {
+      "FedAvg": {
+        "acc_mean": 91.53,
+        "acc_std": 0.64,
+        "f1_mean": 0.9026,
+        "f1_std": 0.0045
+      },
+      "FedProx+EF-TopK": {
+        "acc_mean": 85.89,
+        "acc_std": 1.9,
+        "f1_mean": 0.8053,
+        "f1_std": 0.0242
+      },
+      "FedSparQ-style": {
+        "acc_mean": 85.99,
+        "acc_std": 1.7,
+        "f1_mean": 0.8146,
+        "f1_std": 0.0216
+      },
+      "FedTAPS (Ours)": {
+        "acc_mean": 89.34,
+        "acc_std": 2.95,
+        "f1_mean": 0.8763,
+        "f1_std": 0.0298
+      }
+    },
+    "Non-IID Severe (alpha=0.1)": {
+      "FedAvg": {
+        "acc_mean": 74.14,
+        "acc_std": 8.45,
+        "f1_mean": 0.7211,
+        "f1_std": 0.0583
+      },
+      "FedProx+EF-TopK": {
+        "acc_mean": 78.8,
+        "acc_std": 4.55,
+        "f1_mean": 0.7249,
+        "f1_std": 0.0174
+      },
+      "FedSparQ-style": {
+        "acc_mean": 73.21,
+        "acc_std": 4.11,
+        "f1_mean": 0.692,
+        "f1_std": 0.0308
+      },
+      "FedTAPS (Ours)": {
+        "acc_mean": 74.77,
+        "acc_std": 10.83,
+        "f1_mean": 0.6905,
+        "f1_std": 0.0573
+      }
+    },
+    "Non-IID + LabelFlip Poison": {
+      "FedAvg": {
+        "acc_mean": 89.09,
+        "acc_std": 3.51,
+        "f1_mean": 0.8455,
+        "f1_std": 0.0715
+      },
+      "FedProx+EF-TopK": {
+        "acc_mean": 73.18,
+        "acc_std": 11.86,
+        "f1_mean": 0.7213,
+        "f1_std": 0.0692
+      },
+      "FedSparQ-style": {
+        "acc_mean": 64.84,
+        "acc_std": 9.34,
+        "f1_mean": 0.6165,
+        "f1_std": 0.0807
+      },
+      "FedTAPS (Ours)": {
+        "acc_mean": 80.19,
+        "acc_std": 15.25,
+        "f1_mean": 0.803,
+        "f1_std": 0.129
+      }
+    },
+    "Non-IID + SignFlip Byzantine": {
+      "FedAvg": {
+        "acc_mean": 57.93,
+        "acc_std": 25.85,
+        "f1_mean": 0.4511,
+        "f1_std": 0.3279
+      },
+      "FedProx+EF-TopK": {
+        "acc_mean": 49.28,
+        "acc_std": 25.19,
+        "f1_mean": 0.3335,
+        "f1_std": 0.1939
+      },
+      "FedSparQ-style": {
+        "acc_mean": 27.65,
+        "acc_std": 10.8,
+        "f1_mean": 0.0875,
+        "f1_std": 0.0263
+      },
+      "FedTAPS (Ours)": {
+        "acc_mean": 80.19,
+        "acc_std": 15.25,
+        "f1_mean": 0.803,
+        "f1_std": 0.129
+      }
+    }
+  },
+  "sweep_alpha05": [
+    {
+      "mu_max": 0.04,
+      "topk_ratio": 0.25,
+      "final_acc": 86.98,
+      "final_f1": 0.8483,
+      "total_bytes": 55440,
+      "compression": 3.98
+    },
+    {
+      "mu_max": 0.04,
+      "topk_ratio": 0.35,
+      "final_acc": 87.14,
+      "final_f1": 0.8512,
+      "total_bytes": 78120,
+      "compression": 2.82
+    },
+    {
+      "mu_max": 0.06,
+      "topk_ratio": 0.25,
+      "final_acc": 86.06,
+      "final_f1": 0.8414,
+      "total_bytes": 55440,
+      "compression": 3.98
+    },
+    {
+      "mu_max": 0.06,
+      "topk_ratio": 0.35,
+      "final_acc": 86.77,
+      "final_f1": 0.8445,
+      "total_bytes": 78120,
+      "compression": 2.82
+    },
+    {
+      "mu_max": 0.08,
+      "topk_ratio": 0.25,
+      "final_acc": 85.22,
+      "final_f1": 0.8353,
+      "total_bytes": 55440,
+      "compression": 3.98
+    },
+    {
+      "mu_max": 0.08,
+      "topk_ratio": 0.35,
+      "final_acc": 86.52,
+      "final_f1": 0.842,
+      "total_bytes": 78120,
+      "compression": 2.82
+    }
+  ],
+  "scalability": [
+    {
+      "K": 3,
+      "final_acc": 86.31,
+      "final_f1": 0.8428,
+      "total_bytes": 55440,
+      "per_round_sec": 0.51
+    },
+    {
+      "K": 10,
+      "final_acc": 82.28,
+      "final_f1": 0.7409,
+      "total_bytes": 184800,
+      "per_round_sec": 0.546
+    },
+    {
+      "K": 20,
+      "final_acc": 79.78,
+      "final_f1": 0.7589,
+      "total_bytes": 369600,
+      "per_round_sec": 0.585
+    },
+    {
+      "K": 50,
+      "final_acc": 68.2,
+      "final_f1": 0.6188,
+      "total_bytes": 924000,
+      "per_round_sec": 0.742
+    }
+  ],
+  "dropout_history": [
+    {
+      "round": 1,
+      "acc": 0.2792,
+      "f1": 0.0998
+    },
+    {
+      "round": 2,
+      "acc": 0.3759,
+      "f1": 0.4562
+    },
+    {
+      "round": 3,
+      "acc": 0.5138,
+      "f1": 0.5099
+    },
+    {
+      "round": 4,
+      "acc": 0.6821,
+      "f1": 0.6991
+    },
+    {
+      "round": 5,
+      "acc": 0.7874,
+      "f1": 0.7279
+    },
+    {
+      "round": 6,
+      "acc": 0.7654,
+      "f1": 0.7246
+    },
+    {
+      "round": 7,
+      "acc": 0.7949,
+      "f1": 0.7317
+    },
+    {
+      "round": 8,
+      "acc": 0.7968,
+      "f1": 0.7404
+    },
+    {
+      "round": 9,
+      "acc": 0.812,
+      "f1": 0.7795
+    },
+    {
+      "round": 10,
+      "acc": 0.8103,
+      "f1": 0.7571
+    },
+    {
+      "round": 11,
+      "acc": 0.8278,
+      "f1": 0.8132
+    },
+    {
+      "round": 12,
+      "acc": 0.8267,
+      "f1": 0.7587
+    },
+    {
+      "round": 13,
+      "acc": 0.8347,
+      "f1": 0.8267
+    },
+    {
+      "round": 14,
+      "acc": 0.8581,
+      "f1": 0.8379
+    },
+    {
+      "round": 15,
+      "acc": 0.8601,
+      "f1": 0.8409
+    }
+  ],
+  "rare_attack": {
+    "trusted": {
+      "acc": 0.8721,
+      "macro_f1": 0.8511,
+      "rare_class_recall": 0.4065
+    },
+    "poisoned": {
+      "acc": 0.8473,
+      "macro_f1": 0.7734,
+      "rare_class_recall": 0.0
+    }
+  },
+  "elapsed_sec": 439.69
+}
