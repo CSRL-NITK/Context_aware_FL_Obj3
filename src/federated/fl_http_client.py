@@ -17,6 +17,7 @@ from torch.utils.data import TensorDataset, DataLoader
 class WaterAnomalyMLP(nn.Module):
     """Lightweight 3-layer MLP shared across non-IID Federated Learning gateways."""
     def __init__(self, input_dim: int, num_classes: int = 9):
+        """Initialize WaterAnomalyMLP state, configuration, and runtime dependencies. Called by: federated/fl_http_server.py, federated/fl_model.py."""
         super().__init__()
         self.net = nn.Sequential(
             nn.Linear(input_dim, 32),
@@ -27,15 +28,18 @@ class WaterAnomalyMLP(nn.Module):
         )
 
     def forward(self, x):
+        """Run the forward neural network pass from input tensor x to class logits. Internal helper / entry point."""
         return self.net(x)
 
 
 def http_get(url: str):
+    """Execute http_get (url) — handles http get. Internal helper / entry point."""
     with urllib.request.urlopen(url, timeout=60) as r:
         return json.loads(r.read().decode("utf-8"))
 
 
 def http_post(url: str, obj: dict):
+    """Execute http_post (url, obj) — handles http post. Internal helper / entry point."""
     data = json.dumps(obj).encode("utf-8")
     req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"}, method="POST")
     with urllib.request.urlopen(req, timeout=60) as r:
@@ -76,6 +80,7 @@ def main():
     last_local_delta = None
 
     def _cosine(d1, d2):
+        """Execute _cosine (d1, d2) — handles cosine. Internal helper / entry point."""
         if not d1 or not d2:
             return 0.0
         v1 = torch.cat([d1[k].reshape(-1) for k in d1.keys()])

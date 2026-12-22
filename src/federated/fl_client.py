@@ -13,7 +13,9 @@ from src.federated.fl_model import WaterAnomalyMLP
 
 
 class EdgeStationClient:
+    """EdgeStationClient component in federated/fl_client.py. Called by: federated/fl_server.py."""
     def __init__(self, station_id: str, X_train, y_train, input_dim: int, num_classes: int = 3):
+        """Initialize EdgeStationClient state, configuration, and runtime dependencies. Called by: federated/fl_http_client.py, federated/fl_http_server.py, federated/fl_model.py."""
         self.station_id = station_id
         self.num_samples = len(X_train)
         ds = TensorDataset(
@@ -26,6 +28,7 @@ class EdgeStationClient:
     def train_round(
         self, global_weights: Dict[str, torch.Tensor], epochs: int = 5, lr: float = 1e-3
     ) -> Tuple[Dict[str, torch.Tensor], int, float]:
+        """Execute EdgeStationClient.train_round (global_weights, epochs, lr) — handles train round. Called by: federated/fl_server.py."""
         self.model.load_state_dict(global_weights)
         self.model.train()
         optimizer = torch.optim.Adam(self.model.parameters(), lr=lr)

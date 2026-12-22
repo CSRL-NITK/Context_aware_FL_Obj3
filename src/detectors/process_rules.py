@@ -20,6 +20,7 @@ sys.path.insert(0, PROJECT_ROOT)
 
 
 class ProcessRuleEngine:
+    """Engine A: Evaluates physical water bounds (pH/TDS) and separates sensor faults from FDI attacks."""
     def __init__(
         self,
         ph_min: float = 6.5,
@@ -29,6 +30,7 @@ class ProcessRuleEngine:
         tds_max: float = 1200.0,
         history_len: int = 5,
     ):
+        """Initialize ProcessRuleEngine state, configuration, and runtime dependencies. Called by: federated/fl_http_client.py, federated/fl_http_server.py, federated/fl_model.py."""
         self.ph_min = ph_min
         self.ph_max = ph_max
         self.max_ph_delta = max_ph_delta
@@ -37,6 +39,7 @@ class ProcessRuleEngine:
         self.ph_history: deque = deque(maxlen=history_len)
 
     def reset_history(self):
+        """Clears the rolling pH history buffer between independent sessions or DataFrames."""
         self.ph_history.clear()
 
     def evaluate_row(self, row: Dict[str, Any]) -> Dict[str, Any]:
@@ -94,6 +97,7 @@ class ProcessRuleEngine:
         }
 
     def evaluate_dataframe(self, df: pd.DataFrame) -> pd.DataFrame:
+        """Evaluates all rows in a feature DataFrame sequentially while maintaining rolling pH history."""
         self.reset_history()
         results = [self.evaluate_row(row) for row in df.to_dict(orient="records")]
         res_df = pd.DataFrame(results)
@@ -102,6 +106,7 @@ class ProcessRuleEngine:
 
 
 def main():
+    """CLI entry point for detectors/process_rules.py. Called by: audit/dashboard_server.py, detectors/ml_anomaly.py, detectors/predict_session.py, eval_agent_ablation.py."""
     parser = argparse.ArgumentParser(description="Engine A v2: Process Rule & Fault Disambiguation")
     parser.add_argument(
         "--input",

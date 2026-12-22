@@ -28,10 +28,12 @@ PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 DATA_DIR = os.path.join(PROJECT_ROOT, "data")
 
 def get_latest(pattern):
+    """Execute get_latest (pattern) — handles get latest. Internal helper / entry point."""
     files = glob.glob(pattern)
     return max(files, key=os.path.getmtime) if files else None
 
 def show_summary():
+    """Execute show_summary — handles show summary. Internal helper / entry point."""
     pcap = get_latest(os.path.join(DATA_DIR, "raw", "pcap", "*.pcap"))
     telem = get_latest(os.path.join(DATA_DIR, "raw", "telemetry", "*.jsonl"))
     log = get_latest(os.path.join(DATA_DIR, "raw", "logs", "*.log"))

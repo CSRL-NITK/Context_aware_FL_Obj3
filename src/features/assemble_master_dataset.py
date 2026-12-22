@@ -11,6 +11,7 @@ PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..
 
 
 def assemble():
+    """Combines aligned lab captures and external benchmark datasets into master_dataset_v5.csv."""
     proc_dir = os.path.join(PROJECT_ROOT, "data", "processed")
     feature_files = sorted(glob.glob(os.path.join(proc_dir, "feature_matrix_*.csv")))
     if not feature_files:

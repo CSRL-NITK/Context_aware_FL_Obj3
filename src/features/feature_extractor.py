@@ -19,13 +19,16 @@ TDS_MIN, TDS_MAX = 100.0, 1200.0
 
 
 class FeatureExtractor:
+    """Computes the 19 cyber-physical, protocol, and L2 ARP/DNS features per 1s window."""
     def __init__(self, run_id: str, data_dir: str, label: int = 0):
+        """Initialize FeatureExtractor state, configuration, and runtime dependencies. Called by: federated/fl_http_client.py, federated/fl_http_server.py, federated/fl_model.py."""
         self.run_id = run_id
         self.data_dir = data_dir
         self.proc_dir = os.path.join(data_dir, "processed")
         self.label = int(label)
 
     def extract_features(self) -> pd.DataFrame:
+        """Execute FeatureExtractor.extract_features — handles extract features. Called by: run_features.py."""
         windows_file = os.path.join(self.proc_dir, f"aligned_windows_{self.run_id}.csv")
         events_file = os.path.join(self.proc_dir, f"unified_events_{self.run_id}.jsonl")
 

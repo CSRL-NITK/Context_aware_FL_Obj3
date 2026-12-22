@@ -41,11 +41,13 @@ OUT_JSON = os.path.join(MODELS_DIR, "fedtaps_benchmark_results.json")
 
 
 def set_seed(seed: int = 42):
+    """Execute set_seed (seed) — handles set seed. Called by: federated/evaluate_fedtaps_extended.py."""
     np.random.seed(seed)
     torch.manual_seed(seed)
 
 
 def load_data():
+    """Execute load_data — handles load data. Called by: federated/evaluate_fedtaps_extended.py."""
     df = pd.read_csv(DATASET_PATH)
     feature_cols = [c for c in df.columns if c not in NON_FEATURE_COLS and pd.api.types.is_numeric_dtype(df[c])]
     X = df[feature_cols].fillna(0.0).values
@@ -58,6 +60,7 @@ def load_data():
 
 
 def split_iid(X, y, k=3, seed=42):
+    """Execute split_iid (X, y, k, seed) — handles split iid. Called by: federated/evaluate_fedtaps_extended.py."""
     rng = np.random.default_rng(seed)
     idx = rng.permutation(len(y))
     parts = np.array_split(idx, k)
@@ -65,6 +68,7 @@ def split_iid(X, y, k=3, seed=42):
 
 
 def split_dirichlet(X, y, k=3, alpha=0.5, seed=42):
+    """Execute split_dirichlet (X, y, k, alpha, seed) — handles split dirichlet. Called by: federated/evaluate_fedtaps_extended.py."""
     rng = np.random.default_rng(seed)
     client_idxs = [[] for _ in range(k)]
     classes = np.unique(y)
@@ -93,6 +97,7 @@ def split_dirichlet(X, y, k=3, alpha=0.5, seed=42):
 
 
 def evaluate(model, X_test_t, y_test):
+    """Execute evaluate (model, X_test_t, y_test) — handles evaluate. Called by: controller/decision_engine.py, federated/evaluate_fedtaps_extended.py."""
     model.eval()
     with torch.no_grad():
         preds = torch.argmax(model(X_test_t), dim=1).numpy()
@@ -201,6 +206,7 @@ def run_method(
     use_fp16=True, use_trust=True, use_trust_gated_ef=True, trust_gate=0.4,
     poison_client: Optional[int] = None, poison_mode: Optional[str] = None, seed=42,
 ):
+    """Execute run_method (name, splits, trusts, X_test_t, y_test) — handles run method. Called by: federated/evaluate_fedtaps_extended.py."""
     set_seed(seed)
     model = WaterAnomalyMLP(input_dim, num_classes)
     global_sd = {k: v.detach().clone() for k, v in model.state_dict().items()}
@@ -248,6 +254,7 @@ def run_method(
 
 
 def main():
+    """CLI entry point for federated/benchmark_fedtaps.py. Called by: audit/dashboard_server.py, detectors/ml_anomaly.py, detectors/predict_session.py, detectors/process_rules.py."""
     t0 = time.time()
     X_train, X_test, y_train, y_test, input_dim, num_classes = load_data()
     X_test_t = torch.tensor(X_test, dtype=torch.float32)

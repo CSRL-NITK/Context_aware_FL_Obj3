@@ -8,12 +8,15 @@ import shutil
 import time
 
 class LogHarvester:
+    """Tails broker/system log files in the background and appends timestamped lines to JSONL."""
     def __init__(self, output_file: str, source_log: str = "/var/log/mosquitto/mosquitto.log"):
+        """Initialize LogHarvester state, configuration, and runtime dependencies. Called by: federated/fl_http_client.py, federated/fl_http_server.py, federated/fl_model.py."""
         self.output_file = output_file
         self.source_log = source_log
         self.start_byte_pos = 0
 
     def start(self):
+        """Start the background worker/listener thread. Called by: collection/orchestrator.py, live_detector_daemon.py, testbed_emitter/multi_proto_publisher.py."""
         os.makedirs(os.path.dirname(self.output_file), exist_ok=True)
         if os.path.exists(self.source_log):
             self.start_byte_pos = os.path.getsize(self.source_log)
@@ -22,6 +25,7 @@ class LogHarvester:
         print(f"[LOG HARVESTER] Tracking broker log '{self.source_log}' from byte offset {self.start_byte_pos}...")
 
     def stop(self):
+        """Signal the background worker/listener to stop cleanly. Called by: collection/orchestrator.py, testbed_emitter/multi_proto_publisher.py."""
         print("[LOG HARVESTER] Extracting session log delta...")
         try:
             with open(self.output_file, "w", encoding="utf-8") as out_f:

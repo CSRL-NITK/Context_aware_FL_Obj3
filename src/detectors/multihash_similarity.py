@@ -30,6 +30,7 @@ KNOWN_ATTACK_SIGNATURES: Dict[str, bytes] = {
 
 
 def _ctph_chunks(data: bytes) -> set:
+    """Computes context-triggered piecewise hash (CTPH) rolling-window chunk hashes."""
     if len(data) < 16:
         return set()
     # Sliding 6-byte context-shingled digests (resilient to IP/port length shifts)
@@ -41,6 +42,7 @@ def _ctph_chunks(data: bytes) -> set:
 
 
 def _nilsimsa_bits(data: bytes) -> List[int]:
+    """Computes a 128-bit Nilsimsa-style trigram locality-sensitive digest."""
     if len(data) < 24:
         return []
     acc = [0] * 64
@@ -53,6 +55,7 @@ def _nilsimsa_bits(data: bytes) -> List[int]:
 
 
 def _tlsh_quartile_hist(data: bytes) -> List[int]:
+    """Computes a 32-bucket TLSH-style trigram quartile histogram."""
     if len(data) < 50:
         return []
     buckets = [0] * 32
@@ -76,12 +79,14 @@ def _tlsh_quartile_hist(data: bytes) -> List[int]:
 
 
 def _jaccard(a: set, b: set) -> float:
+    """Execute _jaccard (a, b) — handles jaccard. Internal helper / entry point."""
     if not a or not b:
         return 0.0
     return len(a & b) / float(len(a | b))
 
 
 def _bit_sim(a: List[int], b: List[int]) -> float:
+    """Execute _bit_sim (a, b) — handles bit sim. Internal helper / entry point."""
     if not a or not b or len(a) != len(b):
         return 0.0
     matches = sum(1 for x, y in zip(a, b) if x == y)
@@ -89,13 +94,16 @@ def _bit_sim(a: List[int], b: List[int]) -> float:
 
 
 class ConfidenceAwareMultiHash:
+    """3-way payload similarity matcher (CTPH + Nilsimsa + TLSH_Q) with short-payload abstention."""
     def __init__(self, match_threshold: float = 0.55):
+        """Initialize ConfidenceAwareMultiHash state, configuration, and runtime dependencies. Called by: federated/fl_http_client.py, federated/fl_http_server.py, federated/fl_model.py."""
         self.match_threshold = match_threshold
         self.signatures: List[Tuple[str, set, List[int], List[int]]] = []
         for name, raw in KNOWN_ATTACK_SIGNATURES.items():
             self.signatures.append((name, _ctph_chunks(raw), _nilsimsa_bits(raw), _tlsh_quartile_hist(raw)))
 
     def evaluate_payload(self, payload: Any) -> Dict[str, Any]:
+        """Execute ConfidenceAwareMultiHash.evaluate_payload (payload) — handles evaluate payload. Called by: detectors/layer2_pipeline.py."""
         if payload is None:
             raw = b""
         elif isinstance(payload, bytes):

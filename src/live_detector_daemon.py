@@ -24,12 +24,14 @@ PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, PROJECT_ROOT)
 
+from src.config import CONFIG
 from src.collection.obj2_qos_reader import Obj2QoSReader
 from src.pipeline_runner import Objective3Pipeline
 
 STATIONS_FILE = os.path.join(PROJECT_ROOT, "data", "audit", "semantic_stations.json")
-KAFKA_BOOTSTRAP = "127.0.0.1:9092"
-SEMANTIC_TOPIC = "city.telemetry.semantic"
+KAFKA_BOOTSTRAP = CONFIG.kafka_bootstrap
+SEMANTIC_TOPIC = CONFIG.kafka_topic
+CAPTURE_IFACE = CONFIG.capture_iface
 FRESHNESS_SECONDS = 300  # 5 minutes
 
 # Track known IP->MAC bindings across cycles to catch live ARP spoofing MAC flips
@@ -68,6 +70,7 @@ def _tcpdump_arp_dns_worker(iface: str = "eno1"):
 
 
 def _pop_arp_dns_rates(window_sec: float = 10.0):
+    """Execute _pop_arp_dns_rates (window_sec) — handles pop arp dns rates. Internal helper / entry point."""
     global _ARP_PKT_COUNT, _DNS_PKT_COUNT, _DNS_CONFLICT_COUNT
     dt = max(1.0, window_sec)
     with _NET_LOCK:
@@ -84,6 +87,7 @@ def _pop_arp_dns_rates(window_sec: float = 10.0):
 
 
 def _read_eno1_dev_counters():
+    """Execute _read_eno1_dev_counters — handles read eno1 dev counters. Internal helper / entry point."""
     try:
         with open("/proc/net/dev", "r", encoding="utf-8") as f:
             for line in f:
@@ -98,6 +102,7 @@ def _read_eno1_dev_counters():
 
 
 def _read_arp_conflicts() -> int:
+    """Execute _read_arp_conflicts — handles read arp conflicts. Internal helper / entry point."""
     conflicts = 0
     seen_now = {}
     try:
@@ -119,6 +124,7 @@ def _read_arp_conflicts() -> int:
 
 
 def _vgw_for_domain(domain: str) -> str:
+    """Execute _vgw_for_domain (domain) — handles vgw for domain. Internal helper / entry point."""
     d = (domain or "").lower()
     if "hydro" in d:
         return "vGW-2"
@@ -128,6 +134,7 @@ def _vgw_for_domain(domain: str) -> str:
 
 
 def main():
+    """Main 10s daemon loop: polls Kafka semantic streams, Obj2 QoS, and eno1 ARP/DNS, then runs Objective3Pipeline."""
     os.makedirs(os.path.dirname(STATIONS_FILE), exist_ok=True)
     # Enable SQLite WAL mode so Grafana/dashboard reads never lock out daemon writes
     try:
@@ -138,11 +145,11 @@ def main():
                 _c.execute("PRAGMA busy_timeout=30000;")
     except Exception:
         pass
-    pipe = Objective3Pipeline(use_hgb=True, bridge="br-obj3-test", ovs_dry_run=True, omada_dry_run=True)
+    pipe = Objective3Pipeline(use_hgb=True, bridge=CONFIG.ovs_bridge, ovs_dry_run=CONFIG.ovs_dry_run, omada_dry_run=True)
     obj2 = Obj2QoSReader()
 
     # Start passive eno1 ARP/DNS monitor thread
-    threading.Thread(target=_tcpdump_arp_dns_worker, args=("eno1",), daemon=True).start()
+    threading.Thread(target=_tcpdump_arp_dns_worker, args=(CAPTURE_IFACE,), daemon=True).start()
 
     consumer = KafkaConsumer(bootstrap_servers=KAFKA_BOOTSTRAP)
     parts = sorted(consumer.partitions_for_topic(SEMANTIC_TOPIC) or {0})
@@ -266,6 +273,7 @@ def main():
                 "arp_pkt_rate": arp_rate,
                 "mac_ip_mismatch_count": arp_conflicts,
                 "dns_anomaly_rate": dns_anom_rate,
+                "active_node_count": max(1, len(stations)),
             }
             try:
                 pipe.process_window(
@@ -274,12 +282,14 @@ def main():
                     protocol="MQTT",
                     payload_sample=win_payloads.get(sid),
                     session_id="obj1_obj2_live",
+                    domain=st.get("domain", "generic"),
                 )
             except Exception as exc:
                 print(f"[WARN] process_window({sid}) failed: {exc}", flush=True)
 
         # Also emit an eno1_network window whenever a live NIC-level anomaly occurs (DoS / ARP / DNS)
-        if eff_pkt_rate >= 1000.0 or eff_byte_rate >= 250000.0 or arp_conflicts > 0 or arp_rate >= 10.0 or dns_anom_rate > 0.0:
+        eb = pipe.layer2.engine_b
+        if eff_pkt_rate >= eb.pkt_rate_dos_threshold or eff_byte_rate >= eb.byte_rate_dos_threshold or arp_conflicts > 0 or arp_rate >= eb.arp_rate_threshold or dns_anom_rate > 0.0:
             net_row = {
                 "window_id": f"NIC_ENO1_{cycle:05d}",
                 "pkt_rate": eff_pkt_rate,
@@ -301,6 +311,7 @@ def main():
                 "arp_pkt_rate": arp_rate,
                 "mac_ip_mismatch_count": arp_conflicts,
                 "dns_anomaly_rate": dns_anom_rate,
+                "active_node_count": max(1, len(stations)),
             }
             try:
                 pipe.process_window(net_row, source_id="192.168.0.21", protocol="MQTT", session_id="obj1_obj2_live")
@@ -310,7 +321,9 @@ def main():
         if cycle == 1 or cycle % 12 == 0:
             print(
                 f"[LIVE-OBJ1+OBJ2+NIC] Cycle {cycle} | obj2_fresh={qos['is_fresh']} "
-                f"nic_pkt={eff_pkt_rate}/s arp={arp_rate}/s conflicts={arp_conflicts} dns_anom={dns_anom_rate}/s",
+                f"nodes={len(stations)} nic_pkt={eff_pkt_rate}/s nic_byte={eff_byte_rate}/s arp={arp_rate}/s "
+                f"thresh=(pkt:{pipe.layer2.engine_b.pkt_rate_dos_threshold}, byte:{pipe.layer2.engine_b.byte_rate_dos_threshold}, arp:{pipe.layer2.engine_b.arp_rate_threshold}) "
+                f"conflicts={arp_conflicts} dns_anom={dns_anom_rate}/s",
                 flush=True,
             )
         time.sleep(10)

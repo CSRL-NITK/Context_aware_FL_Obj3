@@ -16,13 +16,16 @@ DEFAULT_BPF = (
 
 
 class PacketSniffer:
+    """Captures raw network packets on the target interface into PCAP using tcpdump."""
     def __init__(self, output_pcap: str, interface: str = "lo", bpf_filter: str = None):
+        """Initialize PacketSniffer state, configuration, and runtime dependencies. Called by: federated/fl_http_client.py, federated/fl_http_server.py, federated/fl_model.py."""
         self.output_pcap = output_pcap
         self.interface = interface
         self.bpf_filter = bpf_filter or DEFAULT_BPF
         self.proc = None
 
     def start(self):
+        """Start the background worker/listener thread. Called by: collection/orchestrator.py, live_detector_daemon.py, testbed_emitter/multi_proto_publisher.py."""
         os.makedirs(os.path.dirname(self.output_pcap), exist_ok=True)
         cmd = [
             "tcpdump",
@@ -45,6 +48,7 @@ class PacketSniffer:
         time.sleep(0.5)
 
     def stop(self):
+        """Signal the background worker/listener to stop cleanly. Called by: collection/orchestrator.py, testbed_emitter/multi_proto_publisher.py."""
         if self.proc and self.proc.poll() is None:
             print("[SNIFFER] Stopping tcpdump capture...")
             try:

@@ -61,6 +61,7 @@ def _make_session_token(user_id: str) -> str:
 
 
 def _verify_session_token(token: str):
+    """Execute _verify_session_token (token) — handles verify session token. Internal helper / entry point."""
     try:
         parts = token.split("|")
         if len(parts) != 3:
@@ -1118,14 +1119,18 @@ def _classify_app_state(row) -> str:
 
 
 def make_handler(db_path: str):
+    """Execute make_handler (db_path) — handles make handler. Called by: federated/fl_http_server.py."""
     store = AuditStore(db_path=db_path)
     explainer = LLMExplainer()
 
     class Handler(BaseHTTPRequestHandler):
+        """Handler component in audit/dashboard_server.py. Internal helper / entry point."""
         def log_message(self, format, *args):
+            """Suppress default BaseHTTPRequestHandler stderr request logging. Internal helper / entry point."""
             pass
 
         def _send(self, code: int, body: bytes, ctype: str, extra_headers=None):
+            """Serialize and send an HTTP response with status code and headers. Called by: federated/fl_http_server.py."""
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
@@ -1136,12 +1141,14 @@ def make_handler(db_path: str):
             self.wfile.write(body)
 
         def _redirect(self, loc: str):
+            """Send an HTTP 302 redirect response to the target location. Internal helper / entry point."""
             self.send_response(302)
             self.send_header("Location", loc)
             self.send_header("Content-Length", "0")
             self.end_headers()
 
         def _current_user(self):
+            """Execute Handler._current_user — handles current user. Internal helper / entry point."""
             cookie_hdr = self.headers.get("Cookie", "")
             if not cookie_hdr:
                 return None
@@ -1155,6 +1162,7 @@ def make_handler(db_path: str):
             return _verify_session_token(c["obj3_session"].value)
 
         def do_GET(self):
+            """Handle HTTP GET requests for status, pages, and API endpoints. Internal helper / entry point."""
             path, _, _ = self.path.partition("?")
             if path == "/login_bg.jpg":
                 bg_path = os.path.join(os.path.dirname(__file__), "login_bg.jpg")
@@ -1369,6 +1377,7 @@ def make_handler(db_path: str):
                     self._send(404, b'{"error":"not found"}', "application/json")
 
         def do_POST(self):
+            """Handle HTTP POST requests and dispatch JSON payloads. Internal helper / entry point."""
             if self.path == "/api/login":
                 length = int(self.headers.get("Content-Length", 0))
                 payload = json.loads(self.rfile.read(length).decode("utf-8"))
@@ -1425,6 +1434,7 @@ def make_handler(db_path: str):
 
 
 def main():
+    """CLI entry point for audit/dashboard_server.py. Called by: detectors/ml_anomaly.py, detectors/predict_session.py, detectors/process_rules.py, eval_agent_ablation.py."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", default=CONFIG.dashboard_host)
     parser.add_argument("--port", type=int, default=CONFIG.dashboard_port)

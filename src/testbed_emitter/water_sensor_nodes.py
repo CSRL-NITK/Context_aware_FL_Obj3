@@ -12,7 +12,9 @@ from typing import Dict, Any, List
 CONFIG_PATH = os.path.join(os.path.dirname(__file__), "..", "..", "configs", "testbed_config.yaml")
 
 class WaterSensorNode:
+    """Simulates physical water quality sensor readings (pH, TDS, temperature) with optional fault injection."""
     def __init__(self, device_cfg: Dict[str, Any]):
+        """Initialize WaterSensorNode state, configuration, and runtime dependencies. Called by: federated/fl_http_client.py, federated/fl_http_server.py, federated/fl_model.py."""
         self.device_id = device_cfg["id"]
         self.metric = device_cfg["metric"]
         self.unit = device_cfg["unit"]
@@ -48,6 +50,7 @@ class WaterSensorNode:
         }
 
 def load_sensor_fleet(config_file: str = CONFIG_PATH) -> List[WaterSensorNode]:
+    """Execute load_sensor_fleet (config_file) — handles load sensor fleet. Called by: testbed_emitter/multi_proto_publisher.py."""
     with open(config_file, "r") as f:
         cfg = yaml.safe_load(f)
     return [WaterSensorNode(d) for d in cfg["devices"]]

@@ -21,12 +21,15 @@ SDN_LOG_PATH = os.path.join(PROJECT_ROOT, "data", "metadata", "sdn_actions.jsonl
 
 
 class SDNController:
+    """Translates security decisions into Open vSwitch (ovs-ofctl) OpenFlow flow rules."""
     def __init__(self, bridge: str = "s1", dry_run: bool = True):
+        """Initialize SDNController state, configuration, and runtime dependencies. Called by: federated/fl_http_client.py, federated/fl_http_server.py, federated/fl_model.py."""
         self.bridge = bridge
         self.dry_run = dry_run
         os.makedirs(os.path.dirname(SDN_LOG_PATH), exist_ok=True)
 
     def bridge_exists(self) -> bool:
+        """Returns True only if ovs-vsctl is installed and the target OVS bridge exists."""
         if not shutil.which("ovs-vsctl"):
             return False
         res = subprocess.run(
@@ -37,6 +40,7 @@ class SDNController:
         return res.returncode == 0
 
     def build_drop_rule(self, attacker_ip: str, dst_port: int = 1883, priority: int = 100) -> str:
+        """Formats an OpenFlow TCP drop rule matching source IP and destination port."""
         return (
             f"priority={priority},dl_type=0x0800,nw_proto=6,"
             f"tp_dst={dst_port},nw_src={attacker_ip},actions=drop"
@@ -49,6 +53,7 @@ class SDNController:
         dst_port: int = 1883,
         priority: int = 100,
     ) -> Dict[str, Any]:
+        """Applies (or dry-runs) an OpenFlow DROP rule for attacker_ip and logs latency to sdn_actions.jsonl."""
         t0 = time.perf_counter()
         rule = self.build_drop_rule(attacker_ip, dst_port=dst_port, priority=priority)
         cmd = ["ovs-ofctl", "add-flow", self.bridge, rule]

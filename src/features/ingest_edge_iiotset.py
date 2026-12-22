@@ -50,6 +50,7 @@ EDGE_PCAPS = [
 
 
 def main():
+    """Ingests Edge-IIoTset SQLi/Backdoor/PortScan flows into the unified feature schema."""
     rng = np.random.default_rng(123)
     v2_path = os.path.join(PROC_DIR, "master_dataset_v2.csv")
     df_v2 = pd.read_csv(v2_path)

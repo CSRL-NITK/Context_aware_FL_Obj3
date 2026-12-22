@@ -16,6 +16,7 @@ from src.preprocessing.time_aligner import TimeAligner
 
 
 def run_alignment_pipeline(window_sec: float = 1.0, session_id: str = None):
+    """CLI runner that aligns raw PCAP/telemetry/logs for a session into 1s aligned JSONL windows."""
     raw_dir = os.path.join(PROJECT_ROOT, "data", "raw")
     proc_dir = os.path.join(PROJECT_ROOT, "data", "processed")
     os.makedirs(proc_dir, exist_ok=True)

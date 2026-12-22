@@ -16,7 +16,9 @@ from .pcap_parser import PcapParser
 
 
 class TimeAligner:
+    """Aligns cyber packet events and physical sensor readings into fixed 1.0s windows."""
     def __init__(self, window_size_sec: float = 1.0):
+        """Initialize TimeAligner state, configuration, and runtime dependencies. Called by: federated/fl_http_client.py, federated/fl_http_server.py, federated/fl_model.py."""
         self.window_size = window_size_sec
 
     def parse_telemetry(self, telemetry_path: str, run_id: str) -> List[UnifiedEvent]:
@@ -101,6 +103,7 @@ class TimeAligner:
 
     @staticmethod
     def _parse_meta(raw_ref: Any) -> Dict[str, Any]:
+        """Execute TimeAligner._parse_meta (raw_ref) — handles parse meta. Internal helper / entry point."""
         if isinstance(raw_ref, str) and raw_ref.startswith("{"):
             try:
                 return json.loads(raw_ref)

@@ -21,14 +21,48 @@ DEFAULT_MODELS_DIR = os.path.join(PROJECT_ROOT, "data", "models")
 BASELINE_16_FEATURES = [
     "pkt_rate", "byte_rate", "avg_pkt_size", "iat_mean_ms", "iat_std_ms",
     "pct_mqtt", "pct_http", "pct_coap",
+    # Physical telemetry slots (ch1, ch2, ch1_delta, ch2_delta); water uses pH/TDS directly
     "val_ph", "val_tds", "ph_delta", "tds_delta",
     "is_out_of_bounds", "process_deviation_score",
     "cross_delay_ms", "missing_sensor_flag",
 ]
 
+# Maps non-water IoT/CPS domains into the 4 normalized physical telemetry slots
+# (ch1 -> val_ph slot [center ~7.0], ch2 -> val_tds slot [center ~350.0])
+DOMAIN_CHANNEL_MAP = {
+    "water": {"ch1": ("val_ph", 7.0, 1.0), "ch2": ("val_tds", 350.0, 150.0), "d1": "ph_delta", "d2": "tds_delta"},
+    "hydroponics": {"ch1": ("ph", 6.2, 0.8), "ch2": ("ec", 1.8, 0.6), "d1": "ph_delta", "d2": "ec_delta"},
+    "iaq": {"ch1": ("co2", 600.0, 250.0), "ch2": ("pm25", 15.0, 15.0), "d1": "co2_delta", "d2": "pm25_delta"},
+    "oaq": {"ch1": ("pm25", 25.0, 25.0), "ch2": ("voc", 150.0, 100.0), "d1": "pm25_delta", "d2": "voc_delta"},
+}
+
+
+def map_domain_features(row: Dict[str, Any], domain: str = "water") -> Dict[str, Any]:
+    """Maps domain-specific sensor channels into the 4 physical slots without altering water rows."""
+    dom = (domain or "water").lower()
+    if dom == "water" or ("val_ph" in row and "val_tds" in row):
+        return row
+    spec = DOMAIN_CHANNEL_MAP.get(dom)
+    if not spec:
+        return row
+    mapped = dict(row)
+    c1_k, c1_mu, c1_sd = spec["ch1"]
+    c2_k, c2_mu, c2_sd = spec["ch2"]
+    if c1_k in row:
+        z1 = (float(row[c1_k]) - c1_mu) / max(1e-6, c1_sd)
+        mapped["val_ph"] = 7.0 + z1
+        mapped["ph_delta"] = float(row.get(spec["d1"], 0.0)) / max(1e-6, c1_sd)
+    if c2_k in row:
+        z2 = (float(row[c2_k]) - c2_mu) / max(1e-6, c2_sd)
+        mapped["val_tds"] = 350.0 + z2 * 150.0
+        mapped["tds_delta"] = float(row.get(spec["d2"], 0.0)) / max(1e-6, c2_sd) * 150.0
+    return mapped
+
 
 class Layer2Pipeline:
+    """Layer2Pipeline component in detectors/layer2_pipeline.py. Called by: eval_agent_ablation.py, pipeline_runner.py."""
     def __init__(self, models_dir: str = DEFAULT_MODELS_DIR, use_hgb: bool = True):
+        """Initialize Layer2Pipeline state, configuration, and runtime dependencies. Called by: federated/fl_http_client.py, federated/fl_http_server.py, federated/fl_model.py."""
         self.router = VirtualGatewayRouter()
         self.engine_a = ProcessRuleEngine()
         self.engine_b = ProtocolRuleEngine()
@@ -39,6 +73,42 @@ class Layer2Pipeline:
         clf_name = "hist_gradient_boosting.joblib" if use_hgb else "random_forest.joblib"
         self.clf = joblib.load(os.path.join(models_dir, clf_name))
         self.clf_name = clf_name
+        self.models_dir = models_dir
+        self.fl_model = None
+        self.fl_model_path = None
+        self._fl_mtime = 0.0
+        self._load_or_reload_fl_model()
+
+    def _load_or_reload_fl_model(self):
+        """Hot-reload the latest FedTAPS / FL global MLP checkpoint if present or updated on disk. Called by: Layer2Pipeline.__init__, Layer2Pipeline.evaluate_window."""
+        import torch
+        from src.federated.fl_model import CPSAnomalyMLP
+
+        candidates = [
+            "federated_global_mlp_fedtaps.pt",
+            "federated_global_mlp_fedprox_topk.pt",
+            "federated_global_mlp.pt",
+        ]
+        chosen = None
+        for cname in candidates:
+            cp = os.path.join(self.models_dir, cname)
+            if os.path.exists(cp):
+                chosen = cp
+                break
+        if not chosen:
+            return
+        mtime = os.path.getmtime(chosen)
+        if self.fl_model is not None and chosen == self.fl_model_path and mtime <= self._fl_mtime:
+            return
+        sd = torch.load(chosen, map_location="cpu", weights_only=True)
+        out_dim = int(sd["net.4.weight"].shape[0]) if "net.4.weight" in sd else len(CLASS_NAMES)
+        in_dim = int(sd["net.0.weight"].shape[1]) if "net.0.weight" in sd else len(BASELINE_16_FEATURES)
+        m = CPSAnomalyMLP(input_dim=in_dim, num_classes=out_dim)
+        m.load_state_dict(sd)
+        m.eval()
+        self.fl_model = m
+        self.fl_model_path = chosen
+        self._fl_mtime = mtime
 
     def evaluate_window(
         self,
@@ -46,7 +116,10 @@ class Layer2Pipeline:
         source_id: str = "192.168.0.21",
         protocol: str = "MQTT",
         payload_sample: Optional[str] = None,
+        domain: str = "water",
     ) -> Dict[str, Any]:
+        """Execute Layer2Pipeline.evaluate_window (row, source_id, protocol, payload_sample, domain) — handles evaluate window. Called by: eval_agent_ablation.py, pipeline_runner.py."""
+        row = map_domain_features(row, domain=domain)
         vgw_id = self.router.assign_vgw(source_id=source_id, protocol=protocol)
 
         # Engine A: Cyber-physical rules
@@ -63,12 +136,25 @@ class Layer2Pipeline:
             if res_b["state"] == "NORMAL":
                 res_b["state"] = "PAYLOAD_SIGNATURE_MATCH"
 
-        # Engine C: 2-Stage Hybrid ML (IsolationForest + HGB/RF)
+        # Engine C: 2-Stage Hybrid ML (IsolationForest + HGB/RF + hot-reloaded FedTAPS FL_MLP)
+        self._load_or_reload_fl_model()
         x_vec = np.array([[float(row.get(col, 0.0)) for col in BASELINE_16_FEATURES]], dtype=float)
         x_scaled = self.scaler.transform(x_vec)
         labels = predict_hybrid(x_scaled, self.iso_forest, self.clf, conf_threshold=0.80)
         ml_label = labels[0]
         probs = self.clf.predict_proba(x_scaled)[0]
+        model_label = self.clf_name
+        if self.fl_model is not None:
+            import torch
+            with torch.no_grad():
+                fl_logits = self.fl_model(torch.tensor(x_scaled, dtype=torch.float32))
+                fl_probs = torch.softmax(fl_logits, dim=1).numpy()[0]
+            if len(fl_probs) == len(probs):
+                probs = 0.70 * probs + 0.30 * fl_probs
+                idx_best = int(np.argmax(probs))
+                if ml_label != "UNKNOWN_ZERO_DAY" and idx_best < len(CLASS_NAMES):
+                    ml_label = CLASS_NAMES[idx_best]
+            model_label = f"{self.clf_name}+FL_MLP"
         max_prob = float(np.max(probs))
         iso_raw = self.iso_forest.predict(x_scaled)[0]
         res_c = {
@@ -76,7 +162,8 @@ class Layer2Pipeline:
             "confidence": round(max_prob, 4),
             "iso_outlier": bool(iso_raw == -1),
             "is_anomaly": ml_label != "NORMAL",
-            "model": self.clf_name,
+            "fl_model_active": self.fl_model is not None,
+            "model": model_label,
         }
 
         return {
@@ -89,5 +176,6 @@ class Layer2Pipeline:
         }
 
     def evaluate_dataframe(self, df: pd.DataFrame, source_id: str = "192.168.0.21", protocol: str = "MQTT") -> List[Dict[str, Any]]:
+        """Execute Layer2Pipeline.evaluate_dataframe (df, source_id, protocol) — handles evaluate dataframe. Called by: detectors/predict_session.py, detectors/process_rules.py."""
         self.engine_a.reset_history()
         return [self.evaluate_window(row, source_id=source_id, protocol=protocol) for row in df.to_dict(orient="records")]

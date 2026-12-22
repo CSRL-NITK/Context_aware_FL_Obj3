@@ -35,6 +35,7 @@ OUT_JSON = os.path.join(MODELS_DIR, "agent_ablation_results.json")
 #   label == 6 -> SENSOR_FAULT (2)
 #   other labels -> CYBER_ATTACK (1)
 def true_category(lbl: int) -> str:
+    """Execute true_category (lbl) — handles true category. Internal helper / entry point."""
     if lbl == 0:
         return "NORMAL"
     if lbl == 6:
@@ -43,6 +44,7 @@ def true_category(lbl: int) -> str:
 
 
 def build_eval_set(sample_n: int = 2200, seed: int = 42):
+    """Execute build_eval_set (sample_n, seed) — handles build eval set. Internal helper / entry point."""
     df = pd.read_csv(DATASET_PATH)
     _, df_test = train_test_split(df, test_size=0.25, random_state=42, stratify=df["label"])
     # Stratified sample from test split
@@ -81,6 +83,7 @@ def build_eval_set(sample_n: int = 2200, seed: int = 42):
 
 
 def run_ablation_config(pipe: Layer2Pipeline, records, *, use_a=True, use_b=True, use_c=True, use_l3=True):
+    """Execute run_ablation_config (pipe, records) — handles run ablation config. Internal helper / entry point."""
     pipe.engine_a.reset_history()
     fusion = AlertFusionEngine()
     y_true_bin = []  # 1 = threat/fault anomaly, 0 = normal (or 3-class macro)
@@ -153,6 +156,7 @@ def run_ablation_config(pipe: Layer2Pipeline, records, *, use_a=True, use_b=True
 
 
 def main():
+    """CLI entry point for eval_agent_ablation.py. Called by: audit/dashboard_server.py, detectors/ml_anomaly.py, detectors/predict_session.py, detectors/process_rules.py."""
     pipe = Layer2Pipeline(models_dir=MODELS_DIR, use_hgb=True)
     records = build_eval_set(sample_n=2200, seed=42)
     print(f"Loaded {len(records)} evaluation windows (stratified test + cross-layer probes)")

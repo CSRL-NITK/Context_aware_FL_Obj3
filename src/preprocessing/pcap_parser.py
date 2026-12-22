@@ -11,7 +11,9 @@ from typing import List, Dict, Any
 
 
 class PcapParser:
+    """Parses captured PCAP files via Scapy/dpkt into UnifiedEvent records."""
     def __init__(self, pcap_path: str):
+        """Initialize PcapParser state, configuration, and runtime dependencies. Called by: federated/fl_http_client.py, federated/fl_http_server.py, federated/fl_model.py."""
         self.pcap_path = pcap_path
 
     def parse_packets(self) -> List[Dict[str, Any]]:

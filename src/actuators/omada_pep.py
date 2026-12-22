@@ -8,20 +8,24 @@ import json
 import ssl
 import urllib.request
 from typing import Dict, Any
+from src.config import CONFIG
 
-OMADA_BASE = "https://192.168.0.25:8043"
-OMADAC_ID = "654876d2eb11979614e2ae2da932fe9a"
-SITE_ID = "67c151a5d32fde07bb253505"
+OMADA_BASE = CONFIG.omada_url
+OMADAC_ID = CONFIG.omadac_id
+SITE_ID = CONFIG.omada_site_id
 
 
 class OmadaPEPAdapter:
+    """Builds Omada Controller v2 REST API payloads for client block or rate-limit enforcement."""
     def __init__(self, base_url: str = OMADA_BASE, omadac_id: str = OMADAC_ID, site_id: str = SITE_ID, dry_run: bool = True):
+        """Initialize OmadaPEPAdapter state, configuration, and runtime dependencies. Called by: federated/fl_http_client.py, federated/fl_http_server.py, federated/fl_model.py."""
         self.base_url = base_url
         self.omadac_id = omadac_id
         self.site_id = site_id
         self.dry_run = dry_run
 
     def check_controller_reachable(self) -> Dict[str, Any]:
+        """Pings Omada /api/info with self-signed TLS tolerance to verify controller reachability."""
         ctx = ssl._create_unverified_context()
         try:
             with urllib.request.urlopen(f"{self.base_url}/api/info", context=ctx, timeout=4) as resp:
@@ -36,6 +40,7 @@ class OmadaPEPAdapter:
             return {"reachable": False, "error": str(e)}
 
     def enforce(self, action: str, target_ip: str, target_mac: str = "00-00-00-00-00-00", reason: str = "") -> Dict[str, Any]:
+        """Constructs the Omada API v2 block/rate-limit request (kept dry-run unless explicitly unlocked)."""
         if action in ("BLOCK", "ISOLATE"):
             endpoint = f"/{self.omadac_id}/api/v2/sites/{self.site_id}/cmd/clients/block"
             payload = {"mac": target_mac, "block": True}

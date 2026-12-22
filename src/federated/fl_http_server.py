@@ -44,6 +44,7 @@ class FLCoordinator:
         algorithm: str = "fedtaps", mu_max: float = 0.08,
         trust_gate: float = 0.40, trust_gamma: float = 2.0,
     ):
+        """Initialize FLCoordinator state, configuration, and runtime dependencies. Called by: federated/fl_http_client.py, federated/fl_model.py."""
         self.lock = threading.Lock()
         self.expected_clients = expected_clients
         self.max_rounds = max_rounds
@@ -75,9 +76,11 @@ class FLCoordinator:
         self.save_path = save_path or os.path.join(models_dir, default_name)
 
     def serialize_weights(self) -> Dict[str, Any]:
+        """Execute FLCoordinator.serialize_weights — handles serialize weights. Internal helper / entry point."""
         return {k: v.cpu().numpy().tolist() for k, v in self.model.state_dict().items()}
 
     def get_global_payload(self) -> Dict[str, Any]:
+        """Execute FLCoordinator.get_global_payload — handles get global payload. Internal helper / entry point."""
         with self.lock:
             payload = {
                 "round": self.current_round,
@@ -100,6 +103,7 @@ class FLCoordinator:
             return payload
 
     def evaluate_global(self):
+        """Execute FLCoordinator.evaluate_global — handles evaluate global. Internal helper / entry point."""
         self.model.eval()
         with torch.no_grad():
             logits = self.model(self.X_test_t)
@@ -109,6 +113,7 @@ class FLCoordinator:
         return round(acc, 4), round(f1, 4)
 
     def _reconstruct_client_state(self, u: Dict[str, Any]) -> Dict[str, torch.Tensor]:
+        """Execute FLCoordinator._reconstruct_client_state (u) — handles reconstruct client state. Internal helper / entry point."""
         base_sd = self.model.state_dict()
         if "sparse_deltas" in u:
             reconstructed = {}
@@ -124,6 +129,7 @@ class FLCoordinator:
         return {k: torch.tensor(v, dtype=torch.float32) for k, v in u["state_dict"].items()}
 
     def submit_update(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        """Execute FLCoordinator.submit_update (payload) — handles submit update. Internal helper / entry point."""
         with self.lock:
             cid = payload["client_id"]
             r = int(payload["round"])
@@ -215,6 +221,7 @@ class EdgeAggregator(FLCoordinator):
     def __init__(self, zone_id: str, upstream_url: str, dataset_path: str, models_dir: str,
                  expected_clients: int = 2, global_rounds: int = 3, edge_rounds: int = 2,
                  mu: float = 0.01, topk: float = 0.25):
+        """Initialize EdgeAggregator state, configuration, and runtime dependencies. Called by: federated/fl_http_client.py, federated/fl_model.py."""
         super().__init__(dataset_path, models_dir, expected_clients=expected_clients,
                          max_rounds=global_rounds * edge_rounds, mu=mu, topk=topk)
         self.zone_id = zone_id
@@ -227,6 +234,7 @@ class EdgeAggregator(FLCoordinator):
         self._pull_upstream(1)
 
     def _pull_upstream(self, target_global_round: int):
+        """Execute EdgeAggregator._pull_upstream (target_global_round) — handles pull upstream. Internal helper / entry point."""
         while True:
             try:
                 with urllib.request.urlopen(f"{self.upstream_url}/global_model", timeout=15) as r:
@@ -241,6 +249,7 @@ class EdgeAggregator(FLCoordinator):
             time.sleep(0.3)
 
     def submit_update(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        """Execute EdgeAggregator.submit_update (payload) — handles submit update. Internal helper / entry point."""
         with self.lock:
             cid = payload["client_id"]
             r = int(payload["round"])
@@ -313,10 +322,13 @@ class EdgeAggregator(FLCoordinator):
 def make_handler(coord: FLCoordinator):
     """Creates the HTTP request handler for /health, /model, and /submit_update."""
     class Handler(BaseHTTPRequestHandler):
+        """Handler component in federated/fl_http_server.py. Internal helper / entry point."""
         def log_message(self, format, *args):
+            """Suppress default BaseHTTPRequestHandler stderr request logging. Internal helper / entry point."""
             pass
 
         def _send(self, code: int, obj: Dict[str, Any]):
+            """Serialize and send an HTTP response with status code and headers. Called by: audit/dashboard_server.py."""
             body = json.dumps(obj).encode("utf-8")
             self.send_response(code)
             self.send_header("Content-Type", "application/json")
@@ -325,6 +337,7 @@ def make_handler(coord: FLCoordinator):
             self.wfile.write(body)
 
         def do_GET(self):
+            """Handle HTTP GET requests for status, pages, and API endpoints. Internal helper / entry point."""
             if self.path == "/status":
                 with coord.lock:
                     self._send(200, {"current_round": coord.current_round, "max_rounds": coord.max_rounds, "history": coord.history})
@@ -334,6 +347,7 @@ def make_handler(coord: FLCoordinator):
                 self._send(404, {"error": "not found"})
 
         def do_POST(self):
+            """Handle HTTP POST requests and dispatch JSON payloads. Internal helper / entry point."""
             if self.path == "/submit_update":
                 length = int(self.headers.get("Content-Length", 0))
                 payload = json.loads(self.rfile.read(length).decode("utf-8"))
@@ -345,6 +359,7 @@ def make_handler(coord: FLCoordinator):
 
 
 def main():
+    """CLI entry point for federated/fl_http_server.py. Called by: audit/dashboard_server.py, detectors/ml_anomaly.py, detectors/predict_session.py, detectors/process_rules.py."""
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=8765)

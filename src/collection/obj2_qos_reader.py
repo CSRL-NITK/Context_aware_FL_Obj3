@@ -15,11 +15,12 @@ from collections import defaultdict
 from typing import Dict, Any, Optional
 import numpy as np
 
-DEFAULT_EVENTS_LOG = "/home/cse-dept/objective2_qos_phase1/logs/delivery_events/delivery_events.jsonl"
-DEFAULT_STATES_LOG = "/home/cse-dept/objective2_qos_phase1/logs/delivery_state_updates.jsonl"
+DEFAULT_EVENTS_LOG = os.environ.get("OBJ2_EVENTS_LOG", "/home/cse-dept/objective2_qos_phase1/logs/delivery_events/delivery_events.jsonl")
+DEFAULT_STATES_LOG = os.environ.get("OBJ2_STATES_LOG", "/home/cse-dept/objective2_qos_phase1/logs/delivery_state_updates.jsonl")
 
 
 def _parse_ts(ts_str: str) -> float:
+    """Converts an Objective 2 ISO/space timestamp string into a UTC epoch float."""
     if not ts_str:
         return 0.0
     try:
@@ -29,12 +30,14 @@ def _parse_ts(ts_str: str) -> float:
 
 
 class Obj2QoSReader:
+    """Reads real-time packet rate, byte rate, IAT, and protocol shares from Objective 2 QoS SQLite DB."""
     def __init__(
         self,
         events_log: str = DEFAULT_EVENTS_LOG,
         states_log: str = DEFAULT_STATES_LOG,
         bootstrap_tail_bytes: int = 65536,
     ):
+        """Initialize Obj2QoSReader state, configuration, and runtime dependencies. Called by: federated/fl_http_client.py, federated/fl_http_server.py, federated/fl_model.py."""
         self.events_log = events_log
         self.states_log = states_log
         self.offsets: Dict[str, int] = {}
@@ -47,6 +50,7 @@ class Obj2QoSReader:
         self.last_state_ts_str: str = ""
 
     def _read_new_lines(self, path: str):
+        """Execute Obj2QoSReader._read_new_lines (path) — handles read new lines. Internal helper / entry point."""
         if not os.path.exists(path):
             return []
         st = os.stat(path)
@@ -70,6 +74,7 @@ class Obj2QoSReader:
         return lines
 
     def poll_metrics(self, freshness_sec: int = 300) -> Dict[str, Any]:
+        """Execute Obj2QoSReader.poll_metrics (freshness_sec) — handles poll metrics. Called by: live_detector_daemon.py."""
         now = time.time()
         proto_counts = defaultdict(int)
         latencies = []

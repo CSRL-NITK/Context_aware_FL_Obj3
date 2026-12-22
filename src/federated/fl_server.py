@@ -25,6 +25,7 @@ from src.federated.fl_client import EdgeStationClient
 
 
 def fedavg(updates: List[Tuple[Dict[str, torch.Tensor], int]]) -> Dict[str, torch.Tensor]:
+    """Execute fedavg (updates) — handles fedavg. Internal helper / entry point."""
     total_samples = sum(n for _, n in updates)
     avg_weights: Dict[str, torch.Tensor] = {}
     keys = updates[0][0].keys()
@@ -35,6 +36,7 @@ def fedavg(updates: List[Tuple[Dict[str, torch.Tensor], int]]) -> Dict[str, torc
 
 
 def run_federated_simulation(dataset_path: str, num_clients: int = 3, rounds: int = 10, local_epochs: int = 5):
+    """Execute run_federated_simulation (dataset_path, num_clients, rounds, local_epochs) — handles run federated simulation. Internal helper / entry point."""
     torch.manual_seed(42)
     np.random.seed(42)
 

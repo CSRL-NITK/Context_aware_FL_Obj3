@@ -27,6 +27,7 @@ from torch.utils.data import DataLoader, TensorDataset
 
 
 def _flatten_deltas(delta_sd: Dict[str, torch.Tensor]) -> torch.Tensor:
+    """Execute _flatten_deltas (delta_sd) — handles flatten deltas. Internal helper / entry point."""
     return torch.cat([v.detach().reshape(-1) for v in delta_sd.values()])
 
 
@@ -155,6 +156,7 @@ class FedTAPSClient:
     """Lightweight stateful edge client (only 1 residual dict, stateless-safe on reboot)."""
 
     def __init__(self, client_id: str, X: np.ndarray, y: np.ndarray, trust_score: float = 1.0):
+        """Initialize FedTAPSClient state, configuration, and runtime dependencies. Called by: federated/fl_http_client.py, federated/fl_http_server.py, federated/fl_model.py."""
         self.client_id = client_id
         self.X = X
         self.y = y
@@ -187,6 +189,7 @@ class FedTAPSClient:
         poison_mode: Optional[str] = None,
         rng: Optional[np.random.Generator] = None,
     ) -> Dict[str, object]:
+        """Execute FedTAPSClient.local_train (model, global_sd, global_delta_prev) — handles local train. Called by: federated/benchmark_fedtaps.py, federated/evaluate_fedtaps_extended.py."""
         model.load_state_dict({k: v.detach().clone() for k, v in global_sd.items()})
         frozen_global = {k: v.detach().clone() for k, v in model.named_parameters()}
 

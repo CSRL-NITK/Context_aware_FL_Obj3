@@ -19,6 +19,7 @@ PROC_DIR = os.path.join(PROJECT_ROOT, "data", "processed")
 
 
 def main():
+    """Ingests CICIoT2023 ARP/MITM flows into the unified Objective 3 feature schema."""
     rng = np.random.default_rng(777)
     df_v4 = pd.read_csv(os.path.join(PROC_DIR, "master_dataset_v4.csv"))
     print(f"Loaded master_dataset_v4.csv: {len(df_v4)} rows")

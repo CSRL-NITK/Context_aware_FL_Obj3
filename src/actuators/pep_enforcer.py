@@ -26,12 +26,15 @@ PEP_LOG_PATH = os.path.join(PROJECT_ROOT, "data", "metadata", "pep_actions.jsonl
 
 
 class PEPEnforcer:
+    """PEPEnforcer component in actuators/pep_enforcer.py. Called by: pipeline_runner.py."""
     def __init__(self, bridge: str = "br-obj3-test", ovs_dry_run: bool = True, omada_dry_run: bool = True):
+        """Initialize PEPEnforcer state, configuration, and runtime dependencies. Called by: federated/fl_http_client.py, federated/fl_http_server.py, federated/fl_model.py."""
         self.sdn = SDNController(bridge=bridge, dry_run=ovs_dry_run)
         self.omada = OmadaPEPAdapter(dry_run=omada_dry_run)
         os.makedirs(os.path.dirname(PEP_LOG_PATH), exist_ok=True)
 
     def _apply_throttle(self, target_ip: str, reason: str) -> Dict[str, Any]:
+        """Execute PEPEnforcer._apply_throttle (target_ip, reason) — handles apply throttle. Internal helper / entry point."""
         rule = f"priority=120,dl_type=0x0800,nw_src={target_ip},actions=normal"
         cmd = ["ovs-ofctl", "add-flow", self.sdn.bridge, rule]
         executed = False
@@ -48,6 +51,7 @@ class PEPEnforcer:
         target_mac: str = "00-00-00-00-00-00",
         human_approved: bool = False,
     ) -> Dict[str, Any]:
+        """Execute PEPEnforcer.enforce_decision (decision, target_mac, human_approved) — handles enforce decision. Called by: pipeline_runner.py."""
         t0 = time.perf_counter()
         action = decision.get("decision_action", "ALLOW")
         autonomy = decision.get("autonomy_level", "L2" if action in ("BLOCK", "ISOLATE") else "L1")

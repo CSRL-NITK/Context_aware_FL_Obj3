@@ -29,6 +29,7 @@ PCAP_SOURCES = [
 
 
 def extract_pcap_windows(pcap_path: str, label: int, tag: str, max_packets: int = None, rng=None) -> pd.DataFrame:
+    """Execute extract_pcap_windows (pcap_path, label, tag, max_packets, rng) — handles extract pcap windows. Called by: features/ingest_ciciot_mitm.py, features/ingest_edge_iiotset.py."""
     cmd = [
         "tshark", "-r", pcap_path,
         "-T", "fields",
@@ -167,6 +168,7 @@ def generate_sensor_fault_windows(n_rows: int = 180, rng=None) -> pd.DataFrame:
 
 
 def main():
+    """CLI entry point for features/ingest_mqttset.py. Called by: audit/dashboard_server.py, detectors/ml_anomaly.py, detectors/predict_session.py, detectors/process_rules.py."""
     rng = np.random.default_rng(42)
     dfs = []
 

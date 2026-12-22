@@ -45,12 +45,14 @@ def compute_sha256(filepath: str) -> str:
     return hasher.hexdigest()
 
 def ensure_manifest_header():
+    """Execute ensure_manifest_header — handles ensure manifest header. Internal helper / entry point."""
     os.makedirs(os.path.dirname(MANIFEST_FILE), exist_ok=True)
     if not os.path.exists(MANIFEST_FILE):
         with open(MANIFEST_FILE, "w", encoding="utf-8") as f:
             f.write(MANIFEST_HEADER)
 
 def run_collection_session(duration_sec: int = 30, scenario_id: str = "NORMAL_BASELINE", notes: str = "Step 1 Normal Traffic Collection"):
+    """Execute run_collection_session (duration_sec, scenario_id, notes) — handles run collection session. Internal helper / entry point."""
     timestamp_str = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
     collection_id = f"COL_{timestamp_str}"
     testbed_id = "SMART_WATER_WSL2"

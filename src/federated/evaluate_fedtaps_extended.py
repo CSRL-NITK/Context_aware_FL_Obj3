@@ -105,6 +105,7 @@ def run_rare_attack_test(X_train, y_train, X_test_t, y_test, input_dim, num_clas
 
 
 def main():
+    """CLI entry point for federated/evaluate_fedtaps_extended.py. Called by: audit/dashboard_server.py, detectors/ml_anomaly.py, detectors/predict_session.py, detectors/process_rules.py."""
     t0 = time.time()
     X_train, X_test, y_train, y_test, input_dim, num_classes = load_data()
     X_test_t = torch.tensor(X_test, dtype=torch.float32)

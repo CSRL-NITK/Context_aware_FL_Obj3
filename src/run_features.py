@@ -15,6 +15,7 @@ from src.features.feature_extractor import FeatureExtractor
 
 
 def run_features_pipeline(session_id: str = None, label: int = 0):
+    """CLI runner that extracts the 19-feature cyber-physical matrix from aligned windows."""
     proc_dir = os.path.join(PROJECT_ROOT, "data", "processed")
 
     if session_id:
