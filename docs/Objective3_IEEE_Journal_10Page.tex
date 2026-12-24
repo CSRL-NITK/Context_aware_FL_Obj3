@@ -1,0 +1,575 @@
+\documentclass[lettersize,journal]{IEEEtran}
+\usepackage{amsmath,amsfonts}
+\usepackage{array}
+\usepackage{textcomp}
+\usepackage{stfloats}
+\usepackage{url}
+\usepackage{graphicx}
+\usepackage{cite}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{ragged2e}
+\usepackage[section]{placeins}
+\usepackage{float}
+\hyphenation{op-tical net-works semi-conduc-tor IEEE-Xplore}
+
+\begin{document}
+
+\title{AI-Assisted Context-Aware Federated Learning Framework for Attack Detection in IoT and IIoT Environments}
+
+\author{Author Name%
+\thanks{Manuscript received December 2026. Author affiliation details go here.}}
+
+\markboth{IEEE Journal / Transactions Template,~2026}%
+{Author Name: AI-Assisted Context-Aware Federated Learning Framework for IoT/IIoT}
+
+\IEEEpubid{0000--0000/00\$00.00~\copyright~2026 IEEE}
+
+\maketitle
+
+\begin{abstract}
+The growing heterogeneity of Internet of Things (IoT) and Industrial Internet of Things (IIoT) deployments has expanded the attack surface of interconnected cyber-physical systems while complicating the detection of protocol-level threats. Traditional intrusion detection systems analyze isolated flows within a single protocol and lack semantic, quality-of-service (QoS), and physical-process context, often misclassifying hardware faults as cyberattacks or missing Layer-2 spoofing and payload mutations. In this paper, we present a unified six-layer, cross-protocol security framework that fuses semantic telemetry (Apache Kafka), multi-protocol QoS telemetry (MQTT, CoAP, HTTP, oneM2M, and OPC-UA), and passive Layer-2/DNS acquisition into synchronized temporal windows, routed across domain-specific virtual gateways (vGW-1/2/3). At the gateway tier, three detection agents operate in parallel: Engine A, a cyber-physical consistency engine disambiguating sensor faults from False Data Injection (FDI); Engine B, a combined network and application agent integrating L2/DNS and EWMA DoS rules with confidence-aware multi-hash payload similarity (CTPH, Nilsimsa, and TLSH); and Engine C, a domain-adaptive hybrid detector combining an IsolationForest zero-day gatekeeper, HistGradientBoosting/RandomForest nine-class attribution, and a hot-reloaded federated CPSAnomalyMLP ensemble (70\% HGB + 30\% FL). At the centralized controller, context-aware fusion and incident-chain correlation link multi-stage threat progressions, update dynamic trust scores $T_{i,t}$ with hysteresis, and enforce OPA-backed L0/L1/L2 policy autonomy using dynamic external playbooks and a local LLM explainer, gating high-impact TP-Link Omada and OpenFlow/SDN mitigations behind human analyst approval. To preserve gateway privacy under non-IID conditions and small gateway counts, we introduce FedTAPS (Federated Trust-Adaptive Proximal Sparsification), which combines cosine-aligned adaptive proximal regularization ($\mu_{i,t}$), externally derived Layer-3 trust-weighted aggregation, and trust-gated error-feedback Top-$k$ + FP16 compression with restart-resilient recovery without persistent cross-round control variates. Evaluated on a unified 38,477-window, nine-class benchmark integrating live testbed captures with MQTTset, Edge-IIoTset, BATADAL, and CIC-IoT2023 MITM, centralized models achieve up to 97.31\% accuracy (0.9661 Macro-F1) with 1.00 F1 on fault disambiguation, while FedTAPS achieves 92.18\% accuracy (0.9146 Macro-F1) in live multi-host runs with 3.98$\times$ communication compression, and retains 89.34\% and 80.19\% three-seed mean accuracy under moderate non-IID ($\alpha=0.5$) and sign-flip Byzantine conditions, respectively.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Cross-protocol intrusion detection, cyber-physical systems, fault disambiguation, federated learning, semantic event correlation, software-defined networking (SDN).
+\end{IEEEkeywords}
+
+\section{Introduction}
+\label{sec:introduction}
+
+\IEEEPARstart{T}{he} proliferation of Internet of Things (IoT) and Industrial Internet of Things (IIoT) deployments connects sensors, actuators, embedded controllers, and cloud services across smart water distribution, environmental monitoring, industrial automation, and agriculture. Because these environments span diverse communication protocols---including MQTT, CoAP, HTTP/REST, AMQP, OPC UA, and oneM2M---single-protocol intrusion detection systems (IDSs) lack visibility across protocol translation paths and cannot correlate multi-domain threats \cite{mpinspector2021,mission2024,crossiot2026}.
+
+Connectivity also couples cyber threats directly to physical processes. An abnormal pH or Total Dissolved Solids (TDS) reading in a smart water plant may reflect a genuine process shift, a failing sensor, or False Data Injection (FDI). Distinguishing physical hardware faults from cyberattacks requires joint evaluation of physical-process dynamics, network/Layer-2 integrity, and application payloads \cite{roy2023,ahsan2026,waterids2026}. Moreover, detection alone is insufficient: unguarded automated blocking can disrupt critical physical operations, requiring a governed separation between Policy Decision Points (PDP) and Policy Enforcement Points (PEP).
+
+To address these challenges, we propose an agentic, six-layer cross-protocol security framework built on a distributed gateway--controller architecture. Three parallel gateway agents---Physical Process (Engine~A), Network and Payload (Engine~B), and Hybrid ML/FL (Engine~C)---publish standardized alerts to a centralized Layer-3 correlation and trust-fusion engine. A Layer-4 PDP backed by Open Policy Agent (OPA), dynamic playbooks, and an optional local LLM advisory explainer selects L0 (observe), L1 (low-impact throttle/maintenance), or L2 (quarantine/block) responses, while Layer-5 PEP enforces high-impact SDN/OpenFlow and Omada actions only after explicit human analyst approval. Layer~6 logs end-to-end provenance and feeds verified analyst labels back into continual federated learning.
+
+To enable collaborative training without sharing raw gateway telemetry, we introduce \textbf{FedTAPS} (Federated Trust-Adaptive Proximal Sparsification), which overcomes the rigidity of static FedAvg, FedProx, and compression-only baselines \cite{twodfids2023,fedmamba2026,alkazaz2026fedsecure,dalal2026cfa,medjadji2025fedsparq,cao2021fltrust}. The main contributions of this work are:
+\begin{itemize}
+\item A six-layer agentic architecture fusing semantic, QoS, Layer-2/DNS, and physical-process telemetry across three parallel gateway engines with domain-agnostic feature mapping.
+\item Confidence-aware multi-representation payload similarity (CTPH, Nilsimsa, TLSH) integrated with L2/DNS and EWMA DoS rules in Engine~B, explicitly abstaining when payload evidence is insufficient.
+\item Trust-aware Layer-3 fusion and incident-chain correlation that separates maintenance faults from cyberattacks and updates per-gateway trust $T_{i,t}$ with asymmetric hysteresis.
+\item Decoupled OPA-backed PDP/PEP SDN enforcement with dynamic external playbooks, LLM advisory rationales, and human-in-the-loop L2 approval.
+\item \textbf{FedTAPS}, a restart-resilient federated protocol combining bounded cosine-aligned adaptive $\mu_{i,t}$, externally derived Layer-3 trust aggregation, and trust-gated EF-Top-$k$ + FP16 compression.
+\end{itemize}
+
+Section~\ref{sec:related} reviews related work, Section~\ref{sec:methodology} details the six-layer architecture and FedTAPS, Section~\ref{sec:experimental_analysis} presents our experimental evaluation and discussion, and Section~\ref{sec:conclusion} concludes.
+
+\IEEEpubidadjcol
+
+\section{Related Work}
+\label{sec:related}
+
+\subsection{Semantic, Protocol, and Cross-Layer Detection}
+Recent studies incorporate semantic graphs into IDS, including SeIoT \cite{seiot2024}, MER-GCN \cite{mergcn2025}, multi-view knowledge graphs \cite{multiview2025}, and protocol-aware mixture-of-experts \cite{protocolmoe2026}, yet they model device or attack semantics without coupling them to physical process constraints. Protocol-specific analyses expose cross-protocol and parser threats in MQTT, CoAP, and ZigBee \cite{mpinspector2021,livingdark2022,mission2024,beholder2022}, but reason over single protocols rather than multi-hop cross-protocol chains.
+
+In cross-layer CPS security, LOTL-hunter \cite{lotlhunter2026}, Trident \cite{trident2026}, and multivariate water IDS \cite{waterids2026} fuse multi-domain signals, while Roy and Dey \cite{roy2023} and Ahsan et al.\ \cite{ahsan2026} separate faults from attacks. However, these target single domains and lack calibrated \emph{Attack/Fault/Normal/Abstain} outputs across heterogeneous protocols \cite{talpini2024}. Furthermore, Arp et al.\ \cite{arp2024} highlight how random splits and data leakage can inflate benchmark scores, motivating our leakage audit and chronological splits.
+
+\subsection{Federated and Edge-Deployable Learning}
+Federated IDS frameworks such as FedMamba \cite{fedmamba2026} and 2DF-IDS \cite{twodfids2023} preserve local data privacy, while Huang et al.\ \cite{huang2024} and Jin et al.\ \cite{jin2026} show that poisoning and Top-$k$ sparsification degrade federated IDS robustness. EdgeDetect \cite{mohammad2026} and BRFID \cite{muallem2026} address poisoning on generic clients, and recent works---FedSecure \cite{alkazaz2026fedsecure} (DBSCAN clustering), Dalal et al.\ \cite{dalal2026cfa} (CFA-tuned trust-aware FedProx CNN-Transformer), and FedSparQ \cite{medjadji2025fedsparq} (EMA-thresholded sparse FP16 with error feedback)---advance robustness or compression. However, density clustering breaks down at small gateway counts ($K=3$), heavy transformers or un-compressed updates strain edge gateways, and FedSparQ lacks trust gating on error-feedback residuals. Similarly, FLTrust \cite{cao2021fltrust} requires a clean server root dataset for gradient cosine scoring; FedTAPS requires no root dataset, derives $T_{i,t}$ externally from Layer-3 CPS evidence, and clears low-trust residuals. On edge devices, quantization studies \cite{wasswa2025,mazinani2026,musthafa2025} focus on static compression rather than continual FL model lifecycles.
+
+\subsection{Governed Response and Positioning}
+Jamshidi et al.\ \cite{jamshidi2026aspo} apply LLM multi-agent reasoning to IoT security pattern selection, but safe CPS operation requires separating probabilistic recommendations from deterministic PDP policy checks, allow-listed PEP execution, human approval, and rollback. Table~\ref{tab:gaps} summarizes these gaps.
+
+\begin{table}[!t]
+\caption{Gaps in the Reviewed Literature and Research Focus}
+\label{tab:gaps}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{|p{0.72in}|p{1.35in}|p{1.2in}|}
+\hline
+\textbf{Gap} & \textbf{Closest works} & \textbf{Open point} \\
+\hline
+Semantic--physical context & \cite{seiot2024,mergcn2025,protocolmoe2026,mission2024} & Joint device semantics and physical-process evidence \\
+\hline
+Cross-protocol correlation & \cite{lotlhunter2026,trident2026,waterids2026,roy2023,ahsan2026,talpini2024} & Fault--attack differentiation with \emph{Abstain} across protocols \\
+\hline
+Federated IDS robustness & \cite{huang2024,jin2026,mohammad2026,muallem2026,alkazaz2026fedsecure,dalal2026cfa,medjadji2025fedsparq,cao2021fltrust} & Compression, adaptive non-IID $\mu_{i,t}$, and small-$K$ trust gating \\
+\hline
+Governed response & \cite{jamshidi2026aspo} & Approval-controlled SDN enforcement and verification \\
+\hline
+Edge deployment & \cite{wasswa2025,mazinani2026,musthafa2025,arp2024} & Leakage-resistant evaluation and live FL hot-reloading \\
+\hline
+\end{tabular}
+\end{table}
+
+\section{Methodology}
+\label{sec:methodology}
+
+\subsection{Six-Layer Architecture and Heterogeneous Inputs}
+\label{subsec:proposed_framework}
+The framework decouples detection, correlation, policy decision, and enforcement across six operational layers and a parallel FedTAPS subsystem (Fig.~\ref{fig:obj3_arch}). It ingests telemetry from five physical input configurations across three domains---environmental, water, and hydroponics---spanning AMQP, CoAP, HTTP, OPC UA, and MQTT over oneM2M, OPC UA, and ThingsBoard middleware (Table~\ref{tab:physical_testbeds}), alongside external datasets (MQTTset, Edge-IIoTset, BATADAL, CIC-IoT2023 MITM) and sensor-fault captures.
+
+\begin{figure*}[!t]
+    \centering
+    \includegraphics[width=0.92\textwidth]{Objective3_Architecture_V1.png}
+    \caption{Proposed six-layer agentic cross-protocol security framework with parallel FedTAPS federated learning and audit storage.}
+    \label{fig:obj3_arch}
+\end{figure*}
+
+\begin{table*}[!t]
+\centering
+\caption{Physical IoT Input Configurations}
+\label{tab:physical_testbeds}
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{p{0.12\textwidth}p{0.18\textwidth}p{0.14\textwidth}p{0.13\textwidth}p{0.33\textwidth}}
+\toprule
+\textbf{Configuration} & \textbf{Application domain} & \textbf{Protocol} & \textbf{Middleware} & \textbf{Heterogeneity introduced} \\
+\midrule
+Air Quality 3 & Environmental & AMQP & oneM2M & Message-oriented telemetry and resource representation \\
+Air Quality 4 & Environmental & CoAP & oneM2M & Lightweight constrained communication and oneM2M resources \\
+Air Quality 5 & Environmental & HTTP & OPC UA & HTTP ingestion mapped to structured OPC UA variables \\
+Smart Water & Water monitoring & OPC UA & OPC UA & Industrial plant model with sensors and actuators \\
+Hydroponics & Agriculture & MQTT & ThingsBoard & Pub/sub telemetry with solution-specific pH/TDS semantics \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Layer 1: Data Acquisition, Alignment, and Feature Mapping}
+\label{subsec:data_acquisition}
+Layer~1 collects packet/interface statistics (including ARP and DNS), protocol-tagged QoS telemetry from the bridging layer, and device/unit context from the semantic layer. Observations $\mathcal{S}=\{S_1,\ldots,S_m\}$ are normalized to UTC and grouped into $\Delta t=1.0\,\mathrm{s}$ windows:
+\begin{equation}
+W_t = \{e_i \mid t \leq t_i < t+\Delta t\}.
+\label{eq:temporal_window}
+\end{equation}
+Each window yields 19 features: 16 standardized ML features (five flow statistics, three protocol fractions, four physical telemetry channels and derivatives, out-of-bounds/deviation indicators, cross-source delay, and a missing-sensor flag) plus three Layer-2/DNS rule features (ARP rate, MAC/IP mismatch count, DNS event rate). Numerical ML inputs are z-score standardized using training statistics:
+\begin{equation}
+x_f' = \frac{x_f-\mu_f}{\sigma_f}.
+\label{eq:zscore_standardisation}
+\end{equation}
+A domain-agnostic feature mapper binds domain channels (e.g., water pH/TDS, hydroponics pH/EC, indoor $\text{CO}_2$/PM, outdoor PM/TVOC) into the normalized physical slots, setting the missing-sensor flag when unavailable.
+
+\subsection{Layer 2: Multi-Layer Gateway Detection Agents}
+\label{subsec:detection_agents}
+
+\subsubsection{Physical Process Agent (Engine A)}
+Engine~A checks sensor rail/stuck-at/dropout conditions (e.g., pH $0.1$ or $13.9$, TDS $1.0$) before FDI rules so faulty sensors trigger maintenance alerts rather than network blocks. Valid readings satisfy configured bounds and rate-of-change limits:
+\begin{equation}
+x_{\min} \leq x_t \leq x_{\max}, \qquad r_t = \frac{|x_t-x_{t-1}|}{t_t-t_{t-1}},
+\label{eq:physical_range_rate}
+\end{equation}
+configured for water monitoring as pH $6.5$--$8.5$ ($|\Delta\mathrm{pH}|>1.5$ violation) and TDS $100$--$1200\,\mathrm{mg/L}$.
+
+\subsubsection{Network and Payload Agent (Engine B)}
+Engine~B evaluates MAC/IP mismatches, ARP floods, DNS anomalies, and DoS bursts against an EWMA baseline:
+\begin{equation}
+E_t = \alpha x_t + (1-\alpha)E_{t-1}, \quad 0<\alpha\leq 1.
+\label{eq:network_ewma}
+\end{equation}
+For application payloads, a confidence-aware multi-hash matcher combines CTPH ($w=0.30$, min 16\,B), Nilsimsa ($w=0.35$, min 24\,B), and TLSH-Q ($w=0.35$, min 50\,B):
+\begin{equation}
+S(P,Q) = \frac{\sum_{i\in\mathcal{V}} w_i s_i(P,Q)}{\sum_{i\in\mathcal{V}} w_i}, \qquad C_h = \frac{n_v}{3},
+\label{eq:payload_similarity}
+\end{equation}
+matching at $S \geq 0.55$ and abstaining when $\mathcal{V}=\emptyset$.
+
+\subsubsection{Hybrid ML and FL Agent (Engine C)}
+Engine~C pairs an Isolation Forest normal-only gatekeeper (200 trees, contamination $0.02$) with supervised nine-class attribution (HistGradientBoosting with 200 iterations or Random Forest with 250 trees) and a hot-reloaded federated MLP (\texttt{16-32-16-9}):
+\begin{equation}
+s(x,n) = 2^{-\frac{E[h(x)]}{c(n)}}, \qquad \hat{y} = \arg\max_k P_{\mathrm{ens}}(y=k\mid x),
+\label{eq:isolation_forest}
+\end{equation}
+\begin{equation}
+P_{\mathrm{ens}}(y=k\mid x) = 0.70P_{\mathrm{HGB}}(y=k\mid x)+0.30P_{\mathrm{FL}}(y=k\mid x).
+\label{eq:ml_fl_ensemble}
+\end{equation}
+Outliers with low ensemble confidence ($<0.80$, or $<0.90$ when predicted normal) are escalated as unknown anomalies, while active-node scaling inhibits benign volume spikes.
+
+\subsection{Layers 3--6: Fusion, Trust, Policy, Enforcement, and Audit}
+\label{subsec:correlation_fusion}
+Layer~3 links related alerts $\mathcal{E}=\{e_1,\ldots,e_N\}$ into incident chains $I_j=\{e_a,\ldots,e_k\}$ and computes a bounded fused risk score:
+\begin{equation}
+\begin{split}
+S_{\mathrm{fused}} ={}& \min\Big(1.0,\,\max(s_a,s_b,0.80s_c)\\
+&+0.15\max(0,k_{\mathrm{agree}}-1)+b_{\mathrm{mh}}+b_{\mathrm{chain}}\Big),
+\end{split}
+\label{eq:fused_risk}
+\end{equation}
+with multi-hash bonus $b_{\mathrm{mh}}=0.10$ and chain bonus $b_{\mathrm{chain}}=0.08$ ($|I_j|\ge 2$). A solo low-confidence ML alert ($<0.80$) is dampened via $s_c \leftarrow 0.45\,C_c$, and an uncorroborated sensor fault is capped at maintenance risk $0.10$. Per-source trust $T_{i,t}\in[0,1]$ updates with asymmetric hysteresis:
+\begin{equation}
+\small\setlength{\arraycolsep}{2pt}
+T_{i,t+1} =
+\begin{cases}
+T_{i,t}, & \text{maintenance fault},\\
+\max(0,T_{i,t}-0.35S_{\mathrm{fused}}), & S_{\mathrm{fused}}\geq0.75,\\
+\max(0,T_{i,t}-0.15S_{\mathrm{fused}}), & 0.45\leq S_{\mathrm{fused}}<0.75,\\
+\min(1,T_{i,t}+0.04), & S_{\mathrm{fused}}<0.35.
+\end{cases}
+\label{eq:trust_update}
+\end{equation}
+
+Layer~4 (PDP) evaluates $S_{\mathrm{fused}}$ and $T_{i,t}$ using deterministic rules, OPA, and dynamic external playbooks to assign L0 (observe), L1 (throttle/maintenance for $T_{i,t}<0.80$), or L2 (quarantine for $T_{i,t}<0.55$, block for $T_{i,t}<0.30$ or $S_{\mathrm{fused}}\ge 0.90$ with $k_{\mathrm{agree}}\ge 2$), supported by an optional local LLM advisory explainer. Layer~5 (PEP) gates L2 actions behind explicit analyst approval before applying OpenFlow/Open vSwitch or guarded Omada SDN rules with expiry and rollback. Within Layer~6, dashboards and audit logs link full incident provenance and convert analyst feedback into class-balanced arrays for continual FL rounds.
+
+\subsection{Federated Learning Subsystem: FedTAPS}
+\label{subsec:federated_learning}
+Each gateway trains a \texttt{16-32-16-9} MLP (Adam, $\mathrm{lr}=0.005$, batch size 64, 4 local epochs) under an adaptive FedProx objective:
+\begin{equation}
+\min_w \left[F_i(w)+\frac{\mu_{i,t}}{2}\|w-w_t\|^2\right],
+\label{eq:fedtaps_fedprox}
+\end{equation}
+\begin{equation}
+\mu_{i,t} = \mu_{\max}\left(1-\operatorname{clip}\left(\cos(\Delta w_{i,t-1},\Delta w_{t-1}),0,1\right)\right),
+\label{eq:adaptive_mu}
+\end{equation}
+with $\mu_{\max}=0.08$, shifting smoothly between FedAvg ($\mu_{i,t}\to 0$) on aligned updates and FedProx ($\mu_{i,t}\to\mu_{\max}$) on divergent updates.
+
+At the coordinator, updates are weighted by sample count $n_i$ and squared external Layer-3 trust $T_{i,t}$, quarantining gateways below $\tau_{\mathrm{gate}}=0.40$:
+\begin{equation}
+\begin{aligned}
+q_{i,t} &= \begin{cases}0, & T_{i,t}<\tau_{\mathrm{gate}},\\ n_i T_{i,t}^{2.0}, & T_{i,t}\geq\tau_{\mathrm{gate}},\end{cases}\\
+w_{t+1} &= \sum_{i=1}^{K}\frac{q_{i,t}}{\sum_{j=1}^{K}q_{j,t}}w_{i,t+1}.
+\end{aligned}
+\label{eq:trust_weighted_aggregation}
+\end{equation}
+Because $T_{i,t}$ is supplied externally by Layer-3 fusion rather than inferred from gradients, the quarantine gate enforces cross-layer security provenance directly at aggregation time.
+
+To reduce bandwidth, clients apply error-feedback Top-$k$ ($25\%$) sparsification with \texttt{float16} quantization ($Q_{16}$):
+\begin{equation}
+u_{i,t} = \Delta w_{i,t}+r_{i,t}, \qquad \widetilde{u}_{i,t}=Q_{16}(\operatorname{TopK}_{0.25}(u_{i,t})),
+\label{eq:ef_quantisation}
+\end{equation}
+\begin{equation}
+r_{i,t+1}=u_{i,t}-\widetilde{u}_{i,t}.
+\label{eq:ef_residual}
+\end{equation}
+When $T_{i,t}<\tau_{\mathrm{gate}}$, $r_{i,t+1}$ is zeroed so poisoned updates cannot leak across rounds. Clients retain only in-memory $r_{i,t}$ and $\Delta w_{i,t-1}$ (and the coordinator retains $\Delta w_{t-1}$), avoiding persistent cross-round control variates and enabling clean restart recovery.
+
+\section{Experimental Evaluation and Discussion}
+\label{sec:experimental_analysis}
+\justifying
+
+\subsection{Testbed and Unified Dataset}
+Experiments ran on an Ubuntu 24.04.5 server (Intel Core i7-12700, 31\,GiB RAM) hosting the security pipeline, Kafka/MQTT, dashboard (:8500), Grafana (:3005), and FL coordinator (:8765), paired with a Raspberry Pi edge gateway (7.9\,GiB RAM), TP-Link SG3210XHP-M2 switches, an isolated Open vSwitch (OVS) SDN bridge (Omada PEP kept in guarded non-disruptive mode), and a Kali Linux attacker VM.
+
+The 38,477-window, nine-class benchmark combines live testbed captures with MQTTset, Edge-IIoTset, BATADAL, CIC-IoT2023 MITM, and sensor faults (75:25 stratified split, seed 42: 28,857 train / 9,620 test; Fig.~\ref{fig:dataset_classes}).
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig_dataset_classes.pdf}
+\caption{Class distribution of the 38,477-window integrated benchmark (total vs.\ held-out test windows).}
+\label{fig:dataset_classes}
+\end{figure}
+
+\subsection{Centralized Detection, Leakage Audit, and LOCO Screening}
+On the held-out test set (Table~\ref{tab:centralised_ml}), Random Forest achieves 97.31\% accuracy (0.9661 Macro-F1) and HGB achieves 97.15\% accuracy (0.9644 Macro-F1) at 0.0043\,ms/row, while Isolation Forest acts as a conservative anomaly gate (98.69\% precision, 28.98\% recall, 1.41\% FPR).
+
+\begin{table}[!t]
+\caption{Centralised Machine-Learning Benchmark}
+\label{tab:centralised_ml}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Model} & \textbf{Accuracy} & \textbf{Macro-F1} & \textbf{Weighted-F1} & \textbf{FPR} & \textbf{Latency (ms/row)} \\
+\midrule
+Random Forest & 97.31\% & 0.9661 & 0.9734 & 2.14\% & 0.0149 \\
+HGB & 97.15\% & 0.9644 & 0.9715 & 2.29\% & 0.0043 \\
+Isolation Forest & -- & 0.4481 & -- & 1.41\% & -- \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+A leakage audit confirmed 0.0\% exact feature-row overlap between train and test partitions. Under stricter chronological splits (Fig.~\ref{fig:chronological_eval}), accuracy drops to 22.84\% (global timeline, due to multi-source period separation) and recovers to 70.73\% (per-class chronological), demonstrating that temporal and source shift remain critical evaluation factors. In Leave-One-Class-Out (LOCO) screening (Fig.~\ref{fig:loco_eval}), unseen FDI, malware, MITM, malformed injection, and DoS are flagged as non-normal at 94.45--99.07\% (with 53.52\% of unseen FDI escalated as unknown), whereas low-rate brute force (49.53\%) and reconnaissance (19.80\%) highlight the need for Engine~B's rule/chain correlation.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig_chronological_eval.pdf}
+\caption{Random stratified vs.\ chronological generalization performance (Accuracy and Macro-F1) for RF and HGB.}
+\label{fig:chronological_eval}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig_loco_eval.pdf}
+\caption{Leave-One-Class-Out (LOCO) unseen-class anomaly screening showing non-normal detection and unknown-escalation rates.}
+\label{fig:loco_eval}
+\end{figure}
+
+\subsection{Pipeline Scalability and Multi-Agent Ablation}
+Processing 3,200 windows through Layers~2--4 (Fig.~\ref{fig:pipeline_scalability}) keeps mean latency between 38.94 and 79.25\,ms across 3--500 simulated nodes (peak RSS 333.15--333.65\,MB) and 28.62--58.98\,ms across 100--10,000\,packets/s---all well below the 1,000\,ms window budget.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.90\textwidth]{fig_pipeline_scalability.pdf}
+\caption{Detection and decision pipeline scalability across (a) simulated node counts (3--500, peak RSS $\approx 333.5$\,MB) and (b) packet rates (100--10,000 packets/s).}
+\label{fig:pipeline_scalability}
+\end{figure*}
+
+In the leave-one-agent-out ablation across 2,260 cross-layer probe windows (Table~\ref{tab:agent_ablation}, Fig.~\ref{fig:agent_ablation}), disabling Engine~C collapses attack recall from 91.36\% to 3.91\%, disabling Engine~A eliminates fault disambiguation ($25.64\% \to 0.00\%$), and removing Layer-3 fusion spikes FPR from 10.97\% to 16.82\%, confirming complementary agent value.
+
+\begin{table*}[!t]
+\caption{Leave-One-Agent-Out Ablation Results Across 2,260 Windows}
+\label{tab:agent_ablation}
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.05}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{Configuration} &
+\textbf{Accuracy} &
+\textbf{Macro-F1} &
+\textbf{\shortstack{Attack\\Recall}} &
+\textbf{FPR} &
+\textbf{\shortstack{Fault\\Disambig.}} &
+\textbf{\shortstack{Latency/\\Window}} \\
+\midrule
+Full system & 90.58\% & 0.7074 & 91.36\% & 10.97\% & 25.64\% & 39.65 ms \\
+Engine A disabled & 91.11\% & 0.6032 & 93.23\% & 10.97\% & 0.00\% & 38.92 ms \\
+Engine B disabled & 90.80\% & 0.7096 & 91.36\% & 10.05\% & 25.64\% & 41.16 ms \\
+Engine C disabled & 24.38\% & 0.2464 & 3.91\% & 5.48\% & 25.64\% & 40.66 ms \\
+Layer 3 fusion disabled & 93.81\% & 0.6320 & 97.20\% & 16.82\% & 0.00\% & 44.29 ms \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{agent_ablation.png}
+\caption{Impact of disabling individual detection agents and Layer~3 fusion on Macro-F1, attack recall, fault disambiguation, and false-positive rate.}
+\label{fig:agent_ablation}
+\end{figure}
+
+\subsection{Federated Learning: FedTAPS Evaluation}
+In the 15-round live multi-host experiment (Table~\ref{tab:live_fl}), dense FedAvg achieves 94.46\% accuracy (14,700\,B/round). At 25\% Top-$k$ sparsity, FedProx+EF-TopK uses 6\,B/entry (4\,B \texttt{float32} + 2\,B index = 7,368\,B/round, 93.05\%), whereas FedTAPS+EF-TopK+fp16 uses 4\,B/entry (2\,B \texttt{float16} + 2\,B index = 3,696\,B/round), achieving 92.18\% accuracy (0.9146 Macro-F1) with 3.98$\times$ compression.
+
+\begin{table}[!t]
+\caption{Live Multi-Host Federated-Learning Results (15 Rounds)}
+\label{tab:live_fl}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Method} & \textbf{Rounds} & \textbf{Accuracy} & \textbf{Macro-F1} & \textbf{Bytes/Round} \\
+\midrule
+FedAvg & 15 & 94.46\% & 0.9334 & 14,700 \\
+FedProx ($\mu=0.01$) + EF-TopK (25\%) & 15 & 93.05\% & 0.9202 & 7,368 \\
+FedTAPS + EF-TopK (25\%) + fp16 & 15 & 92.18\% & 0.9146 & 3,696 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+In 20-round heterogeneity tests (Table~\ref{tab:fl_heterogeneity}), FedProx improves extreme non-IID accuracy by +6.85 points over FedAvg (67.81\% vs.\ 60.96\%, local-only 35.92\%). Fig.~\ref{fig:fedtaps_sensitivity_scaling} shows that 25\% Top-$k$ retention preserves 89.28\% accuracy (dropping sharply to 65.97\% at 10\%) and tracks FedTAPS coordinator scaling from 3 to 50 simulated gateways (0.510 to 0.742\,s/round). In gateway interruption tests, disconnecting the Raspberry Pi during rounds 4--6 recovered to 90.68\% by round 15 (86.01\% in a separate reboot-recovery run).
+
+\begin{table}[!t]
+\caption{Federated-Learning Performance under Data Heterogeneity}
+\label{tab:fl_heterogeneity}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lccc}
+\toprule
+\textbf{Method / Partition} & \textbf{Accuracy} & \textbf{Macro-F1} & \textbf{Rounds} \\
+\midrule
+Centralised MLP & 93.33\% & 0.9235 & -- \\
+FedProx, IID / non-IID ($\alpha=0.5$) & 91.95\% / 86.82\% & -- & 20 \\
+Local-only, extreme non-IID & 35.92\% & 0.2128 & 20 \\
+FedAvg / FedProx, extreme non-IID & 60.96\% / 67.81\% & 0.4537 / 0.5132 & 20 \\
+FedProx + TopK (25\%), extreme non-IID & 65.53\% & 0.5002 & 20 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.90\textwidth]{fig_fedtaps_sensitivity_scaling.pdf}
+\caption{FedTAPS sensitivity to (a) Top-$k$ retention under moderate non-IID data ($\alpha=0.5$) and (b) gateway cohort scaling ($K=3$ to $50$).}
+\label{fig:fedtaps_sensitivity_scaling}
+\end{figure*}
+
+Across three seeds (42, 7, 99; Table~\ref{tab:fedtaps_multiseed}), FedTAPS achieves 91.24\% (IID) and 89.34\% ($\alpha=0.5$), outperforming FedProx+EF-TopK and FedSparQ-style baselines. Under sign-flip poisoning, FedTAPS retains 80.19\% vs.\ 27.65--57.93\% for baselines; under label-flip with $K=3$ non-IID gateways, FedAvg scores 89.09\% vs.\ 80.19\% for FedTAPS because quarantining one gateway removes a third of unique class data, indicating bounded rather than universal Byzantine dominance.
+
+\begin{table*}[!t]
+\caption{Three-Seed Federated-Learning Evaluation (Mean $\pm$ Standard Deviation)}
+\label{tab:fedtaps_multiseed}
+\centering
+\footnotesize
+\begin{tabular}{llcc}
+\toprule
+\textbf{Scenario} & \textbf{Method} & \textbf{Accuracy (\%)} & \textbf{Macro-F1} \\
+\midrule
+\multirow{2}{*}{IID}
+& FedAvg / FedProx+EF-TopK / FedSparQ-style & $92.36\pm0.18$ / $88.44\pm1.75$ / $87.19\pm0.18$ & $0.9174$ / $0.8643$ / $0.8474$ \\
+& \textbf{FedTAPS} & $91.24 \pm 1.08$ & $0.9019 \pm 0.0133$ \\
+\midrule
+\multirow{2}{*}{Moderate non-IID ($\alpha=0.5$)}
+& FedAvg / FedProx+EF-TopK / FedSparQ-style & $91.53\pm0.64$ / $85.89\pm1.90$ / $85.99\pm1.70$ & $0.9026$ / $0.8053$ / $0.8146$ \\
+& \textbf{FedTAPS} & $89.34 \pm 2.95$ & $0.8763 \pm 0.0298$ \\
+\midrule
+\multirow{2}{*}{Severe non-IID ($\alpha=0.1$)}
+& FedAvg / FedProx+EF-TopK / FedSparQ-style & $74.14\pm8.45$ / $78.80\pm4.55$ / $73.21\pm4.11$ & $0.7211$ / $0.7249$ / $0.6920$ \\
+& \textbf{FedTAPS} & $74.77 \pm 10.83$ & $0.6905 \pm 0.0573$ \\
+\midrule
+\multirow{2}{*}{Non-IID + Label-Flip}
+& FedAvg / FedProx+EF-TopK / FedSparQ-style & $89.09\pm3.51$ / $73.18\pm11.86$ / $64.84\pm9.34$ & $0.8455$ / $0.7213$ / $0.6165$ \\
+& \textbf{FedTAPS} & $80.19 \pm 15.25$ & $0.8030 \pm 0.1290$ \\
+\midrule
+\multirow{2}{*}{Non-IID + Sign-Flip}
+& FedAvg / FedProx+EF-TopK / FedSparQ-style & $57.93\pm25.85$ / $49.28\pm25.19$ / $27.65\pm10.80$ & $0.4511$ / $0.3335$ / $0.0875$ \\
+& \textbf{FedTAPS} & $\mathbf{80.19 \pm 15.25}$ & $\mathbf{0.8030 \pm 0.1290}$ \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Live Cyber-Physical Validation, Verification, and Soak Testing}
+Six live scenarios on the isolated OVS bridge (Table~\ref{tab:live_six_scenarios}, Fig.~\ref{fig:live_dashboard}) verified fault safety: a pH $0.0$ sensor fault stayed at maintenance risk $0.10$ with trust $1.0$ and zero SDN drop, whereas critical FDI drove trust $1.0 \to 0.0$ and L2 approval gating. Multi-Hash scored 0.7085 on malformed MQTT and 0.7425 on a 2-stage recon-to-backdoor chain, with post-approval OVS execution latencies of 4.3--5.421\,ms. External Kali Linux red-team tests (Nmap, hping3 SYN flood, SQLi, Hydra SSH, FDI, backdoor) further confirmed live anomaly detection and alerting.
+
+\begin{table*}[!tbp]
+\caption{Live Six-Scenario Cyber-Physical Validation}
+\label{tab:live_six_scenarios}
+\centering
+\footnotesize
+\begin{tabular}{p{0.20\textwidth}p{0.24\textwidth}p{0.24\textwidth}p{0.24\textwidth}}
+\toprule
+\textbf{Scenario} & \textbf{Observed Verdict} & \textbf{Policy / Enforcement Outcome} & \textbf{Measured Evidence} \\
+\midrule
+False data injection & Critical FDI, risk 1.0 & L1 throttle $\to$ L2 block approval gate & Trust $1.0 \to 0.0$ across windows \\
+Hardware sensor fault & Maintenance fault, risk 0.10 & Maintenance ticket only; no SDN drop & Trust remained 1.0; zero drops \\
+DoS / telemetry flood & DoS flood, risk 1.0 & L2 block held for approval $\to$ OVS drop & 4.3--4.8\,ms OVS latency \\
+Malformed MQTT payload & Malformed injection, risk 0.9585 & L2 approval $\to$ OpenFlow drop & Multi-Hash 0.7085; 4.734\,ms OVS \\
+ARP spoofing \& DNS MITM & Layer-2/DNS MITM, risk 0.95 & L1 throttle $\to$ L2 isolation/block & 4.915\,ms OVS latency \\
+Recon-to-backdoor chain & Recon $\to$ malware backdoor & Correlated chain + L2 block action & Chain len 2; Multi-Hash 0.7425; 5.421\,ms \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure}[!tbp]
+\centering
+\includegraphics[width=\columnwidth,height=1.65in,keepaspectratio]{live_security_dashboard.png}
+\caption{Live Grafana view of risk/trust timelines and Layer~4/5 policy-enforcement records during validation.}
+\label{fig:live_dashboard}
+\end{figure}
+
+Finally, automated integration verification passed all \textbf{26/26 Pytest} tests across Layers~1--6 in 37.34\,s, and Grafana k6 v2.4.0 load/soak tests (Table~\ref{tab:ops_soak}) confirmed 0.00\% HTTP failures across both a 100-VU spike (13,489 requests) and a 1-hour 50-VU endurance run (682,945 requests, live detector daemon steady at 177.3\,MB RSS and 7.7\% CPU).
+
+\begin{table}[!tbp]
+\caption{Dashboard Load, One-Hour Soak, and Resource Summary}
+\label{tab:ops_soak}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lcccc}
+\toprule
+\textbf{Test / Process} & \textbf{Workload / CPU} & \textbf{Requests / RAM} & \textbf{p50 / p95} & \textbf{Failures} \\
+\midrule
+k6 Spike (100 VUs) & 206.02\,req/s & 13,489 reqs & 3.76 / 212.52\,ms & 0.00\% \\
+k6 1-Hr Soak (50 VUs) & 189.66\,req/s & 682,945 reqs & 0.902 / 11.61\,ms & 0.00\% \\
+Live Detector / Host & 7.7\% / 34.1\% CPU & 177.3\,MB / 21.3\,GB & 718 samples & -- \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+We presented a six-layer agentic security framework for heterogeneous IoT/IIoT systems that unifies physical-process rules, Layer-2/DNS and multi-hash payload analysis, and hybrid ML/FL inference with trust-aware correlation, OPA-governed PDP/PEP autonomy, and analyst feedback. Evaluated on a 38,477-window benchmark and live cyber-physical scenarios, centralized models achieved up to 97.31\% accuracy, fault disambiguation prevented benign sensor malfunctions from triggering SDN blocks, and FedTAPS achieved 92.18\% live accuracy with 3.98$\times$ compression and improved sign-flip resilience.
+
+Key limitations remain: physical operating bounds require domain-specific configuration, live OpenFlow enforcement was restricted to an isolated OVS bridge while Omada remained guarded, larger client/node counts were simulated in memory, chronological shifts degraded accuracy, and $K=3$ label-flip quarantine trades off unique class coverage. Future work will expand multi-switch enforcement, measure end-to-end detection-to-mitigation latency, evaluate dynamic trust under larger multi-gateway cohorts with Byzantine baselines, and benchmark edge quantization on constrained hardware.
+
+\begin{thebibliography}{30}
+
+\bibitem{mpinspector2021}
+Q.~Wang \emph{et~al.}, ``MPInspector: A systematic and automatic approach for evaluating the security of IoT messaging protocols,'' in \emph{Proc. USENIX Security Symp.}, 2021.
+
+\bibitem{mission2024}
+P.~Empl, F.~B\"ohm, and G.~Pernul, ``Process-aware intrusion detection in MQTT networks,'' in \emph{Proc. ACM CODASPY}, 2024.
+
+\bibitem{crossiot2026}
+B.~Chhetry, R.~K. Dutta, R.~Matam, and F.~A. Barbhuiya, ``CROSS-IoT: A Zeek-driven data harmonization pipeline for robust cross-domain attack detection,'' \emph{Int. J. Commun. Syst.}, vol.~39, Art. no.~e70565, 2026.
+
+\bibitem{roy2023}
+T.~Roy and S.~Dey, ``On distinguishability of anomalies as physical faults or actuation cyberattacks,'' \emph{arXiv:2311.09342}, 2023.
+
+\bibitem{ahsan2026}
+M.~S. Ahsan, H.~Wang, V.~R. Motakatla, M.~Zhu, and P.~Liu, ``Differentiation between faults and cyberattacks through combined analysis of cyberspace logs and physical measurements,'' \emph{arXiv:2601.03289}, 2026.
+
+\bibitem{waterids2026}
+H.~Behrooz and M.~Ilbeigi, ``Unsupervised cyber-physical intrusion detection and localization in water distribution systems via multivariate fusion of process, supervisory and communication data,'' \emph{Rel. Eng. Syst. Safety}, vol.~275, Art. no.~112770, 2026.
+
+\bibitem{twodfids2023}
+O.~Friha, M.~A. Ferrag, M.~Benbouzid, T.~Berghout, B.~Kantarci, and K.-K.~R. Choo, ``2DF-IDS: Decentralized and differentially private federated learning-based IDS for industrial IoT,'' \emph{Comput. Secur.}, vol.~127, Art. no.~103097, 2023.
+
+\bibitem{fedmamba2026}
+H.~B. Ahmad, H.~Gao, N.~Latif, and T.~Manzoor, ``FedMamba: Robust multimodal federated intrusion detection for heterogeneous IoT,'' \emph{Internet Things}, vol.~36, Art. no.~101877, 2026.
+
+\bibitem{alkazaz2026fedsecure}
+N.~R. Alkazaz, ``FedSecure: Robust and privacy-preserving intrusion detection for IoT networks using federated learning under poisoning attacks and non-IID data,'' \emph{Int. J. Safety Security Eng.}, vol.~16, no.~7, p.~1485, 2026, doi: 10.18280/ijsse.160707.
+
+\bibitem{dalal2026cfa}
+S.~Dalal, S.~Choudhary, R.~Dixit, H.~Elkiran, J.~Kaushik, C.~Re\c{s}it \emph{et~al.}, ``CFA-optimized adaptive trust-aware FedProx with feature-selected CNN-transformer for high-accuracy SDN-IoT intrusion detection,'' \emph{CMES -- Comput. Model. Eng. Sci.}, vol.~148, no.~3, 2026, doi: 10.32604/cmes.2026.086995.
+
+\bibitem{medjadji2025fedsparq}
+C.~Medjadji, S.~Alawadi, F.~M. Awaysheh, G.~Leduc, S.~Kubler, and Y.~Le~Traon, ``FedSparQ: Adaptive sparse quantization with error feedback for robust \& efficient federated learning,'' in \emph{Proc. 3rd Int. Conf. Federated Learn. Technol. Appl. (FLTA)}, 2025, pp.~364--372, doi: 10.1109/FLTA67013.2025.11336403.
+
+\bibitem{cao2021fltrust}
+X.~Cao, M.~Fang, J.~Liu, and N.~Z. Gong, ``FLTrust: Byzantine-robust federated learning via trust bootstrapping,'' in \emph{Proc. Netw. Distrib. Syst. Security Symp. (NDSS)}, 2021.
+
+\bibitem{seiot2024}
+R.~Li, Q.~Li, Y.~Huang \emph{et~al.}, ``SeIoT: Detecting anomalous semantics in smart homes via knowledge graph,'' \emph{IEEE Trans. Inf. Forensics Security}, vol.~19, 2024.
+
+\bibitem{mergcn2025}
+X.~Zhang, Y.~Lai, X.~Dong, and X.~Xu, ``MER-GCN: Reasoning about attacking group behaviors using ICS attack knowledge graphs,'' \emph{Comput. Secur.}, vol.~157, Art. no.~104558, 2025.
+
+\bibitem{multiview2025}
+M.~Li, Y.~Qiao, and B.~Lee, ``Multi-view intrusion detection framework using deep learning and knowledge graphs,'' \emph{Information}, vol.~16, no.~5, Art. no.~377, 2025, doi: 10.3390/info16050377.
+
+\bibitem{protocolmoe2026}
+G.~Malladi and G.~Thamilarasu, ``Protocol-aware semantic mixture-of-experts graph learning for IoT intrusion detection,'' in \emph{Proc. IEEE ICCCN}, 2026.
+
+\bibitem{livingdark2022}
+N.~Hussein and A.~Nhlabatsi, ``Living in the Dark: MQTT-based exploitation of IoT security vulnerabilities in ZigBee networks for smart lighting control,'' \emph{IoT}, vol.~3, no.~4, 2022.
+
+\bibitem{beholder2022}
+M.~Lima, R.~Lima, F.~Lins, and M.~Bonfim \emph{et~al.}, ``Beholder: A CEP-based intrusion detection and prevention system for IoT environments,'' \emph{Comput. Secur.}, vol.~120, Art. no.~102824, 2022.
+
+\bibitem{lotlhunter2026}
+C.~Lo, T.~Y. Win, Z.~Rezaeifar, Z.~Khan, and P.~Legg, ``LOTL-hunter: Detecting multi-stage living-off-the-land attacks in cyber-physical systems using decision fusion with digital twins,'' \emph{Future Gener. Comput. Syst.}, vol.~180, Art. no.~108382, 2026.
+
+\bibitem{trident2026}
+S.~Chen, Y.~Dai, F.~Li, H.~Yang, Y.~Zhang, and Y.~Zhang, ``Trident: Structural-temporal-semantic fusion via GAT-Transformer for multi-stage attack detection,'' in \emph{Proc. IEEE Int. Conf. Commun. (ICC)}, 2026.
+
+\bibitem{talpini2024}
+J.~Talpini, F.~Sartori, and M.~Savi, ``Enhancing trustworthiness in ML-based network intrusion detection with uncertainty quantification,'' \emph{J. Rel. Intell. Environ.}, vol.~10, pp.~501--520, 2024, doi: 10.1007/s40860-024-00238-8.
+
+\bibitem{arp2024}
+D.~Arp, E.~Quiring, F.~Pendlebury, A.~Warnecke, F.~Pierazzi, C.~Wressnegger, L.~Cavallaro, and K.~Rieck, ``Pitfalls in machine learning for computer security,'' \emph{Commun. ACM}, vol.~67, no.~11, pp.~104--112, Nov. 2024, doi: 10.1145/3643456.
+
+\bibitem{huang2024}
+H.~J. Huang, B.~Iskandarov, M.~Rahman, H.~T. Otal, and M.~A. Canbaz, ``Federated learning in adversarial environments: Testbed design and poisoning resilience in cybersecurity,'' \emph{arXiv:2409.09794}, 2024.
+
+\bibitem{jin2026}
+J.~Jin \emph{et~al.}, ``Sparsification under siege: Dual-level defense against poisoning in communication-efficient federated learning,'' in \emph{Proc. Int. Joint Conf. Artif. Intell. (IJCAI)}, 2026.
+
+\bibitem{mohammad2026}
+N.~I.~S. Mohammad, ``EdgeDetect: Importance-aware gradient compression with homomorphic aggregation for federated intrusion detection,'' \emph{arXiv:2604.14663}, 2026.
+
+\bibitem{muallem2026}
+A.~Muallem, F.~Kausar, S.~Hussain, and L.~Qian, ``BRFID: Toward Byzantine-robust federated intrusion detection,'' \emph{arXiv:2609.28599}, 2026.
+
+\bibitem{wasswa2025}
+H.~Wasswa, H.~Abbass, and T.~Lynar, ``A quantized VAE-MLP botnet detection model: A systematic evaluation of quantization-aware training and post-training quantization strategies,'' \emph{arXiv:2511.03201}, 2025.
+
+\bibitem{mazinani2026}
+A.~Mazinani, D.~Antonucci, L.~Davoli, and G.~Ferrari, ``Performance assessment of DL for network intrusion detection on a constrained IoT device,'' \emph{Future Internet}, vol.~18, no.~1, Art. no.~34, 2026, doi: 10.3390/fi18010034.
+
+\bibitem{musthafa2025}
+M.~B. Musthafa, S.~Huda, T.~T. Nguyen, Y.~Kodera, and Y.~Nogami, ``Optimized ensemble deep learning for real-time intrusion detection on resource-constrained Raspberry Pi devices,'' \emph{IEEE Access}, vol.~13, pp.~113544--113556, 2025, doi: 10.1109/ACCESS.2025.3584373.
+
+\bibitem{jamshidi2026aspo}
+S.~Jamshidi, F.~Khomh, C.~Fung, and K.~W. Nafi, ``Self-adaptive multi-agent LLM-based security pattern selection for IoT systems,'' \emph{arXiv:2605.00741}, 2026.
+
+\end{thebibliography}
+
+% \section{Biography Section}
+% \begin{IEEEbiography}[{\includegraphics[width=1in,height=1.25in,clip,keepaspectratio]{Gaurav.jpg}}]{Gaurav Pal} ...
+% \end{IEEEbiography}
+\end{document}
