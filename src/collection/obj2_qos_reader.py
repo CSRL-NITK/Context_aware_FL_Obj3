@@ -14,9 +14,10 @@ from datetime import datetime
 from collections import defaultdict
 from typing import Dict, Any, Optional
 import numpy as np
+from src.config import CONFIG
 
-DEFAULT_EVENTS_LOG = os.environ.get("OBJ2_EVENTS_LOG", "/home/cse-dept/objective2_qos_phase1/logs/delivery_events/delivery_events.jsonl")
-DEFAULT_STATES_LOG = os.environ.get("OBJ2_STATES_LOG", "/home/cse-dept/objective2_qos_phase1/logs/delivery_state_updates.jsonl")
+DEFAULT_EVENTS_LOG = CONFIG.obj2_events_log
+DEFAULT_STATES_LOG = CONFIG.obj2_states_log
 
 
 # [Function] _parse_ts: handles parse ts
@@ -157,12 +158,14 @@ class Obj2QoSReader:
 
                 ns = state.get("network_state", {})
                 ifaces = ns.get("interfaces", {}).get("interfaces", [])
+                target_iface = CONFIG.capture_iface
                 for iface in ifaces:
-                    # Check: if iface.get('name') == 'eno1'
-                    if iface.get("name") == "eno1":
+                    # Prefer configured capture interface; fall back to eno1 if present
+                    if iface.get("name") in (target_iface, "eno1"):
                         eno1_rx_pkts = int(iface.get("rx_packets_total", 0))
                         eno1_rx_bytes = int(iface.get("rx_bytes_total", 0))
-                        break
+                        if iface.get("name") == target_iface:
+                            break
             except Exception:
                 pass
 

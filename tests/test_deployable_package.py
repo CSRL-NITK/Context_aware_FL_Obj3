@@ -31,21 +31,33 @@ def test_live_harvester_extracts_windows():
 
 
 def test_setup_wizard_non_interactive():
+    import json
     with tempfile.NamedTemporaryFile(suffix=".env", delete=False) as tf:
         env_path = tf.name
+    with tempfile.NamedTemporaryFile(suffix=".json", delete=False) as tf2:
+        topo_path = tf2.name
     try:
         rc = subprocess.run(
-            [sys.executable, "scripts/setup_wizard.py", "--non-interactive", "--env-file", env_path],
+            [sys.executable, "scripts/setup_wizard.py", "--non-interactive",
+             "--env-file", env_path, "--topology-file", topo_path],
             check=True,
         )
         assert rc.returncode == 0
         txt = open(env_path, encoding="utf-8").read()
         assert "KAFKA_BOOTSTRAP=" in txt
+        assert "OBJ2_EVENTS_LOG=" in txt
         assert "FL_TOPOLOGY=" in txt
+        assert "FL_ALGORITHM=" in txt
         assert "ADMIN_USER=" in txt
+        topo = json.loads(open(topo_path, encoding="utf-8").read())
+        assert topo["topology"] in ("horizontal", "hierarchical")
+        assert "coordinator" in topo
+        assert os.path.exists("scripts/start_all.sh")
+        assert os.path.exists("scripts/stop_all.sh")
     finally:
-        if os.path.exists(env_path):
-            os.remove(env_path)
+        for p in (env_path, topo_path):
+            if os.path.exists(p):
+                os.remove(p)
 
 
 def test_hierarchical_fl_3tier_round():

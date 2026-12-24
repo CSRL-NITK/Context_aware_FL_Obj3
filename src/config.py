@@ -67,9 +67,15 @@ class Obj3Config:
     # Objective 1 (Kafka semantic stream)
     kafka_bootstrap: str = os.environ.get("KAFKA_BOOTSTRAP", "127.0.0.1:9092")
     kafka_topic: str = os.environ.get("KAFKA_TOPIC", "city.telemetry.semantic")
-    # Objective 2 (QoS SQLite / API)
+    # Objective 2 (QoS SQLite / JSONL Logs / API)
     obj2_qos_db_path: str = os.environ.get(
         "OBJ2_QOS_DB_PATH", "/home/cse-dept/objective2_qos_phase1/logs/qos_metrics.db"
+    )
+    obj2_events_log: str = os.environ.get(
+        "OBJ2_EVENTS_LOG", "/home/cse-dept/objective2_qos_phase1/logs/delivery_events/delivery_events.jsonl"
+    )
+    obj2_states_log: str = os.environ.get(
+        "OBJ2_STATES_LOG", "/home/cse-dept/objective2_qos_phase1/logs/delivery_state_updates.jsonl"
     )
     obj2_api_url: str = os.environ.get("OBJ2_API_URL", "")
     # Network capture interface
@@ -93,12 +99,25 @@ class Obj3Config:
     model_dir: str = os.environ.get("MODEL_DIR", os.path.join(PROJECT_ROOT, "data", "models"))
     auto_bootstrap_models: bool = _as_bool(os.environ.get("AUTO_BOOTSTRAP_MODELS"), True)
     engine_b_auto_calibrate: bool = _as_bool(os.environ.get("ENGINE_B_AUTO_CALIBRATE"), True)
-    # Federated Learning
+    # Federated Learning (Horizontal & Hierarchical)
     fl_topology: str = os.environ.get("FL_TOPOLOGY", "horizontal").lower()
     fl_role: str = os.environ.get("FL_ROLE", "standalone").lower()
+    fl_host: str = os.environ.get("FL_HOST", "0.0.0.0")
     fl_port: int = int(os.environ.get("FL_PORT", "8765"))
     fl_upstream_url: str = os.environ.get("FL_UPSTREAM_URL", "http://127.0.0.1:8765")
+    fl_algorithm: str = os.environ.get("FL_ALGORITHM", "fedtaps").lower()
+    fl_clients: int = int(os.environ.get("FL_CLIENTS", "3"))
+    fl_rounds: int = int(os.environ.get("FL_ROUNDS", "15"))
+    fl_topk: float = float(os.environ.get("FL_TOPK", "0.25"))
+    fl_trust_gate: float = float(os.environ.get("FL_TRUST_GATE", "0.40"))
+    fl_zone_id: str = os.environ.get("FL_ZONE_ID", "vGW-1")
+    fl_edge_port: int = int(os.environ.get("FL_EDGE_PORT", "8766"))
+    fl_edge_rounds: int = int(os.environ.get("FL_EDGE_ROUNDS", "2"))
+    fl_client_id: str = os.environ.get("CLIENT_ID", "vGW-1")
+    fl_vgw_id: str = os.environ.get("VGW_ID", "vGW-1")
     fl_data_source: str = os.environ.get("FL_DATA_SOURCE", "live").lower()
+    fl_data_npz: str = os.environ.get("FL_DATA_NPZ", "")
+    fl_epochs: int = int(os.environ.get("FL_EPOCHS", "2"))
     # Dashboard & Auth
     dashboard_host: str = os.environ.get("DASHBOARD_HOST", "0.0.0.0")
     dashboard_port: int = int(os.environ.get("DASHBOARD_PORT", "8500"))
@@ -110,6 +129,9 @@ class Obj3Config:
     omada_url: str = os.environ.get("OMADA_URL", "https://192.168.0.25:8043")
     omadac_id: str = os.environ.get("OMADAC_ID", "654876d2eb11979614e2ae2da932fe9a")
     omada_site_id: str = os.environ.get("OMADA_SITE_ID", "67c151a5d32fde07bb253505")
+    omada_user: str = os.environ.get("OMADA_USER", "")
+    omada_pass: str = os.environ.get("OMADA_PASS", "")
+    omada_dry_run: bool = _as_bool(os.environ.get("OMADA_DRY_RUN"), True)
     # External OPA Policy Server & Dynamic Playbooks
     opa_url: str = os.environ.get("OPA_URL", "")
     playbook_dir: str = os.environ.get("PLAYBOOK_DIR", os.path.join(PROJECT_ROOT, "playbooks"))

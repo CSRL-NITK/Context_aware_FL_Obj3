@@ -92,13 +92,13 @@ def _pop_arp_dns_rates(window_sec: float = 10.0):
 
 
 # [Function] _read_eno1_dev_counters: handles read eno1 dev counters
-def _read_eno1_dev_counters():
-    """Execute _read_eno1_dev_counters — handles read eno1 dev counters. Internal helper / entry point."""
+def _read_eno1_dev_counters(iface: str = CAPTURE_IFACE):
+    """Read rx_packets and rx_bytes for the configured capture interface from /proc/net/dev."""
     try:
         with open("/proc/net/dev", "r", encoding="utf-8") as f:
             for line in f:
-                # Check: if line.strip().startswith('eno1:')
-                if line.strip().startswith("eno1:"):
+                # Check: if line.strip().startswith(f'{iface}:')
+                if line.strip().startswith(f"{iface}:"):
                     parts = line.split(":", 1)[1].split()
                     rx_bytes = int(parts[0])
                     rx_pkts = int(parts[1])
@@ -162,7 +162,7 @@ def main():
                 _c.execute("PRAGMA busy_timeout=30000;")
     except Exception:
         pass
-    pipe = Objective3Pipeline(use_hgb=True, bridge=CONFIG.ovs_bridge, ovs_dry_run=CONFIG.ovs_dry_run, omada_dry_run=True)
+    pipe = Objective3Pipeline(use_hgb=True, bridge=CONFIG.ovs_bridge, ovs_dry_run=CONFIG.ovs_dry_run, omada_dry_run=CONFIG.omada_dry_run)
     obj2 = Obj2QoSReader()
 
     # Start passive eno1 ARP/DNS monitor thread
