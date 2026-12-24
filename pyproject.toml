@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "objective3-security"
+version = "1.0.0"
+description = "Deployable Context-Aware IoT Security & Adaptive Federated Learning Package"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.26",
+    "pandas>=2.1",
+    "scikit-learn>=1.4",
+    "joblib>=1.3",
+    "torch>=2.2",
+    "kafka-python>=2.0",
+    "psycopg2-binary>=2.9",
+]
+
+[project.scripts]
+obj3-setup = "scripts.setup_wizard:main"
+obj3-daemon = "src.live_detector_daemon:main"
+obj3-dashboard = "src.audit.dashboard_server:main"
+obj3-fl-server = "src.federated.fl_http_server:main"
+obj3-fl-client = "src.federated.fl_http_client:main"

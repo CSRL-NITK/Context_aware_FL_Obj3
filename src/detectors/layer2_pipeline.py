@@ -75,6 +75,7 @@ class Layer2Pipeline:
         self.engine_b = ProtocolRuleEngine()
         self.multihash = ConfidenceAwareMultiHash(match_threshold=0.55)
 
+        # Load pre-trained StandardScaler, zero-day Isolation Forest, and supervised classifier (HGB/RF)
         self.scaler = joblib.load(os.path.join(models_dir, "scaler.joblib"))
         self.iso_forest = joblib.load(os.path.join(models_dir, "isolation_forest.joblib"))
         clf_name = "hist_gradient_boosting.joblib" if use_hgb else "random_forest.joblib"
@@ -154,8 +155,6 @@ class Layer2Pipeline:
         self._load_or_reload_fl_model()
         x_vec = np.array([[float(row.get(col, 0.0)) for col in BASELINE_16_FEATURES]], dtype=float)
         x_scaled = self.scaler.transform(x_vec)
-        labels = predict_hybrid(x_scaled, self.iso_forest, self.clf, conf_threshold=0.80)
-        ml_label = labels[0]
         probs = self.clf.predict_proba(x_scaled)[0]
         model_label = self.clf_name
         # Check: if self.fl_model is not None
@@ -173,7 +172,27 @@ class Layer2Pipeline:
                     ml_label = CLASS_NAMES[idx_best]
             model_label = f"{self.clf_name}+FL_MLP"
         max_prob = float(np.max(probs))
+        top_idx = int(np.argmax(probs))
         iso_raw = self.iso_forest.predict(x_scaled)[0]
+        if max_prob >= 0.80:
+            ml_label = CLASS_NAMES.get(top_idx, f"CLASS_{top_idx}")
+        elif iso_raw == -1:
+            ml_label = "UNKNOWN_ZERO_DAY"
+        elif top_idx != 0:
+            ml_label = "SUSPICIOUS_LOW_CONF"
+        else:
+            ml_label = "NORMAL"
+        # Suppress scale-induced volume alerts from Engine C when Engine A & calibrated Engine B confirm NORMAL
+        suppressed_by_cal = False
+        if (
+            "active_node_count" in row
+            and res_a["state"] == "NORMAL"
+            and res_b["state"] == "NORMAL"
+            and ml_label in ("MITM", "DOS", "UNKNOWN_ZERO_DAY")
+        ):
+            suppressed_by_cal = True
+            ml_label = "NORMAL"
+
         res_c = {
             "label": ml_label,
             "confidence": round(max_prob, 4),
