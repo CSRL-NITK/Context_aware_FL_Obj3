@@ -115,7 +115,7 @@ HTML_PAGE = """<!DOCTYPE html>
     --bg: linear-gradient(135deg, #bae6fd 0%, #a7f3d0 50%, #99f6e4 100%);
     --panel: rgba(255, 255, 255, 0.56);
     --panel-apps-bg: linear-gradient(135deg, rgba(147,197,253,0.62) 0%, rgba(186,230,253,0.46) 50%, rgba(125,211,252,0.58) 100%);
-    --panel-grafana-bg: #ffffff;
+    --panel-grafana-bg: linear-gradient(135deg, rgba(216,180,254,0.62) 0%, rgba(233,213,255,0.46) 50%, rgba(196,181,253,0.60) 100%);
     --panel-feedback-bg: linear-gradient(135deg, rgba(148,163,184,0.68) 0%, rgba(178,190,205,0.58) 50%, rgba(100,116,139,0.56) 100%);
     --border: rgba(255, 255, 255, 0.28);
     --glass-shadow: 0 10px 28px rgba(15, 23, 42, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.28);
@@ -278,7 +278,7 @@ HTML_PAGE = """<!DOCTYPE html>
 
   .split { display: grid; grid-template-columns: 1fr; gap: 20px; }
   iframe { width: 100%; height: 62vh; min-height: 540px; border: 1px solid var(--border); border-radius: 8px; background: #000000; }
-  [data-theme="light"] iframe { background: #ffffff; border-color: #e2e8f0; }
+  #grafana-frame[data-gf-theme="light"] { background: #ffffff; border-color: #e2e8f0; }
   .btn {
     display: inline-flex; align-items: center; gap: 6px;
     background: linear-gradient(135deg, #0284c7, #0369a1);
@@ -379,7 +379,10 @@ HTML_PAGE = """<!DOCTYPE html>
     <section class="panel panel-grafana">
       <div class="panel-head">
         <h2>Grafana Telemetry &amp; Security Dashboard</h2>
-        <a id="grafana-link" class="btn" href="#" target="_blank" rel="noopener">Open Grafana (:3005)</a>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button id="grafana-theme-toggle" class="theme-btn" type="button" onclick="toggleGrafanaTheme()">☀️ Grafana Light</button>
+          <a id="grafana-link" class="btn" href="#" target="_blank" rel="noopener">Open Grafana (:3005)</a>
+        </div>
       </div>
       <iframe id="grafana-frame" title="Grafana Dashboard"></iframe>
     </section>
@@ -492,11 +495,6 @@ function applyTheme(theme) {
   localStorage.setItem('obj3_theme', theme);
   const btn = document.getElementById('theme-toggle');
   btn.textContent = theme === 'dark' ? '☀️ Light Mode' : '🌙 Dark Mode';
-  const gfTheme = theme === 'light' ? 'light' : 'dark';
-  const grafanaUrl = window.location.protocol + '//' + window.location.hostname +
-    ':3005/d/obj3-security/objective-3-security-and-federated-learning?orgId=1&refresh=5s&kiosk&theme=' + gfTheme;
-  document.getElementById('grafana-frame').src = grafanaUrl;
-  document.getElementById('grafana-link').href = grafanaUrl;
 }
 
 function toggleTheme() {
@@ -504,7 +502,27 @@ function toggleTheme() {
   applyTheme(cur === 'dark' ? 'light' : 'dark');
 }
 
+function applyGrafanaTheme(gfTheme) {
+  const mode = gfTheme === 'light' ? 'light' : 'dark';
+  localStorage.setItem('obj3_grafana_theme', mode);
+  const btn = document.getElementById('grafana-theme-toggle');
+  if (btn) btn.textContent = mode === 'dark' ? '☀️ Grafana Light' : '🌙 Grafana Dark';
+  const frame = document.getElementById('grafana-frame');
+  if (frame) frame.setAttribute('data-gf-theme', mode);
+  const grafanaUrl = window.location.protocol + '//' + window.location.hostname +
+    ':3005/d/obj3-security/objective-3-security-and-federated-learning?orgId=1&refresh=5s&kiosk&theme=' + mode;
+  if (frame) frame.src = grafanaUrl;
+  const link = document.getElementById('grafana-link');
+  if (link) link.href = grafanaUrl;
+}
+
+function toggleGrafanaTheme() {
+  const cur = localStorage.getItem('obj3_grafana_theme') || 'dark';
+  applyGrafanaTheme(cur === 'dark' ? 'light' : 'dark');
+}
+
 applyTheme(localStorage.getItem('obj3_theme') || 'dark');
+applyGrafanaTheme(localStorage.getItem('obj3_grafana_theme') || 'dark');
 
 function renderApps(apps) {
   if (!apps.length) {
