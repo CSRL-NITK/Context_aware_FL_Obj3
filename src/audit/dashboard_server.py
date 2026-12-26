@@ -115,7 +115,7 @@ HTML_PAGE = """<!DOCTYPE html>
     --bg: linear-gradient(135deg, #bae6fd 0%, #a7f3d0 50%, #99f6e4 100%);
     --panel: rgba(255, 255, 255, 0.56);
     --panel-apps-bg: linear-gradient(135deg, rgba(147,197,253,0.62) 0%, rgba(186,230,253,0.46) 50%, rgba(125,211,252,0.58) 100%);
-    --panel-grafana-bg: linear-gradient(135deg, rgba(216,180,254,0.62) 0%, rgba(233,213,255,0.46) 50%, rgba(196,181,253,0.60) 100%);
+    --panel-grafana-bg: #ffffff;
     --panel-feedback-bg: linear-gradient(135deg, rgba(148,163,184,0.68) 0%, rgba(178,190,205,0.58) 50%, rgba(100,116,139,0.56) 100%);
     --border: rgba(255, 255, 255, 0.28);
     --glass-shadow: 0 10px 28px rgba(15, 23, 42, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.28);
@@ -278,6 +278,7 @@ HTML_PAGE = """<!DOCTYPE html>
 
   .split { display: grid; grid-template-columns: 1fr; gap: 20px; }
   iframe { width: 100%; height: 62vh; min-height: 540px; border: 1px solid var(--border); border-radius: 8px; background: #000000; }
+  [data-theme="light"] iframe { background: #ffffff; border-color: #e2e8f0; }
   .btn {
     display: inline-flex; align-items: center; gap: 6px;
     background: linear-gradient(135deg, #0284c7, #0369a1);
@@ -491,8 +492,9 @@ function applyTheme(theme) {
   localStorage.setItem('obj3_theme', theme);
   const btn = document.getElementById('theme-toggle');
   btn.textContent = theme === 'dark' ? '☀️ Light Mode' : '🌙 Dark Mode';
+  const gfTheme = theme === 'light' ? 'light' : 'dark';
   const grafanaUrl = window.location.protocol + '//' + window.location.hostname +
-    ':3005/d/obj3-security/objective-3-security-and-federated-learning?orgId=1&refresh=5s&kiosk&theme=dark';
+    ':3005/d/obj3-security/objective-3-security-and-federated-learning?orgId=1&refresh=5s&kiosk&theme=' + gfTheme;
   document.getElementById('grafana-frame').src = grafanaUrl;
   document.getElementById('grafana-link').href = grafanaUrl;
 }
